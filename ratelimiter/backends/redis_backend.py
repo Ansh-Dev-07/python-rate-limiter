@@ -1,9 +1,10 @@
 from .base import RateLimiterBackend
 
+
 class RedisBackend(RateLimiterBackend):
     KEY_PREFIX = "ratelimiter:user:"
     BUCKET_TTL = 60
-    LUA_SCRIPT= """
+    LUA_SCRIPT = """
         local capacity = tonumber(ARGV[1])
         local refill_rate = tonumber(ARGV[2])
         local bucket_ttl = tonumber(ARGV[3])
@@ -59,22 +60,19 @@ class RedisBackend(RateLimiterBackend):
             refilled_tokens
         }
     """
-    def __init__(self,capacity,refill_rate,client):
-        if(capacity<=0):
+
+    def __init__(self, capacity, refill_rate, client):
+        if capacity <= 0:
             raise ValueError("Capacity must be greater than 0")
-        self.capacity=capacity
-        if(refill_rate<=0):
+        self.capacity = capacity
+        if refill_rate <= 0:
             raise ValueError("Refill rate must be greater than 0")
-        self.refill_rate=refill_rate
-        self.client=client
+        self.refill_rate = refill_rate
+        self.client = client
+
     def allow_request(self, user):
         key = f"{self.KEY_PREFIX}{user}"
         result = self.client.eval(
-            self.LUA_SCRIPT,
-            1,
-            key,
-            self.capacity,
-            self.refill_rate,
-            self.BUCKET_TTL
+            self.LUA_SCRIPT, 1, key, self.capacity, self.refill_rate, self.BUCKET_TTL
         )
         return bool(result[0])

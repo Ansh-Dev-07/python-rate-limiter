@@ -1,9 +1,12 @@
-import unittest
 import time
+import unittest
+
 from ratelimiter import TokenBucket
+
+
 class TestTokenBucket(unittest.TestCase):
     def setUp(self):
-        self.bucket=TokenBucket(capacity=5,refill_rate=1)
+        self.bucket = TokenBucket(capacity=5, refill_rate=1)
 
     def test_first_request_allowed(self):
         self.assertTrue(self.bucket.allow_request())
@@ -17,7 +20,7 @@ class TestTokenBucket(unittest.TestCase):
         for _ in range(5):
             self.bucket.allow_request()
         self.assertFalse(self.bucket.allow_request())
-        
+
     def test_request_allowed_after_refill(self):
         for _ in range(5):
             self.bucket.allow_request()

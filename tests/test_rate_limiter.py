@@ -1,5 +1,7 @@
 import unittest
+
 from ratelimiter import RateLimiter
+
 
 class TestRateLimiter(unittest.TestCase):
     def setUp(self):
@@ -20,8 +22,8 @@ class TestRateLimiter(unittest.TestCase):
 
     def test_invalid_capacity_raises_error(self):
         with self.assertRaises(ValueError):
-            RateLimiter(capacity=0,refill_rate=1)
+            RateLimiter(capacity=0, refill_rate=1)
 
     def test_invalid_refill_rate_raises_error(self):
         with self.assertRaises(ValueError):
-            RateLimiter(capacity=5,refill_rate=0)
+            RateLimiter(capacity=5, refill_rate=0)

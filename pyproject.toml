@@ -35,8 +35,19 @@ dependencies = [
     "httpx2"
 ]
 
+[project.optional-dependencies]
+dev = [
+    "ruff==0.17.6"
+]
+
 [tool.setuptools.packages.find]
 include = [
     "ratelimiter*",
     "api*"
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"api/main.py" = ["B008"]
+
+[tool.ruff]
+extend-exclude = ["*.md"]

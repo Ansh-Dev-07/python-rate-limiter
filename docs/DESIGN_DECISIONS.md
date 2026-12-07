@@ -10,7 +10,7 @@ Every software project involves trade-offs. There are usually multiple valid sol
 
 The decisions documented here were made after considering simplicity, maintainability, scalability, learning objectives, and future extensibility.
 
-Current Version: **v0.8.0**
+Current Version: **v0.9.0**
 
 ---
 
@@ -218,12 +218,9 @@ This behavior is intentional and avoids unnecessary background work without affe
 ## Future Evolution
 
 The lazy refill strategy continues to be used across the project's current backends.
-
 For the in-memory implementation, refill calculations are performed when a bucket is accessed.
-
 For the Redis implementation, the same lazy refill principle is performed atomically inside the Redis Lua script.
-
-The refill strategy is expected to remain unchanged as the project evolves through Docker deployment, CI/CD automation, and future infrastructure improvements.
+The refill strategy is expected to remain unchanged as the project evolves through Docker deployment, Continuous Integration, and future infrastructure improvements.
 
 ---
 
@@ -713,7 +710,6 @@ Future releases may expand the testing strategy with:
 - Load testing.
 - Additional integration testing.
 - Failure and recovery testing.
-- CI/CD automation using GitHub Actions.
 The current test suite already includes:
 - `TokenBucket` unit tests.
 - `RateLimiter` tests.
@@ -949,7 +945,7 @@ Potential areas include:
 - Health checks.
 - Connection and failure handling.
 - Distributed deployment testing.
-- CI/CD automation.
+- Automated deployment and image publishing.
 The Docker deployment introduced in **v0.8.0** provides the current containerized deployment foundation for the FastAPI application and Redis backend.
 
 ---
@@ -1069,9 +1065,124 @@ Future releases may extend the deployment architecture with:
 - Improved service startup and recovery handling.
 - Production-oriented container configuration.
 - Container image publishing.
-- CI/CD automation.
+- Automated application deployment.
 - Distributed deployment testing.
 Docker therefore establishes the deployment foundation for future infrastructure improvements without changing the core rate-limiting design.
+
+---
+
+# Decision 11 — Continuous Integration with GitHub Actions
+
+## Problem
+
+As the project evolved, manually running tests, checking code quality, and verifying Docker builds became increasingly insufficient as the only validation process.
+The project needed an automated way to verify changes whenever code was pushed or a pull request was created.
+The CI workflow also needed to validate the project across multiple Python versions and ensure that the Docker image could be built successfully.
+
+---
+
+## Alternatives Considered
+
+### Manual Validation
+
+Run tests, lint checks, and Docker builds manually before merging changes.
+
+**Advantages**
+
+- Simple to understand.
+- No additional infrastructure configuration.
+- Complete control over when validation runs.
+
+**Disadvantages**
+
+- Easy to forget validation steps.
+- Repetitive manual work.
+- Inconsistent validation across changes.
+- Regressions may go unnoticed.
+
+### Continuous Integration with GitHub Actions
+
+Use GitHub Actions to automatically execute validation workflows when changes are pushed or pull requests target the main branch.
+
+**Advantages**
+
+- Automated validation.
+- Consistent execution environment.
+- Testing across multiple Python versions.
+- Automatic code-quality checks.
+- Docker build verification.
+- Integration with the existing GitHub repository.
+
+**Disadvantages**
+
+- Requires workflow configuration and maintenance.
+- CI execution depends on GitHub Actions availability.
+- Introduces additional concepts such as jobs, runners, and workflow dependencies.
+
+---
+
+## Decision
+
+Beginning with **v0.9.0**, the project uses **GitHub Actions for Continuous Integration**.
+
+The workflow is defined in:
+
+```text
+.github/workflows/ci.yml
+```
+
+It runs automatically on:
+- Pushes to `main`.
+- Pull requests targeting `main`.
+The workflow contains three jobs:
+1. **Test:** Runs the automated test suite across Python 3.10, 3.11, 3.12, and 3.13, using a Redis 7 service.
+2. **Lint:** Runs Ruff linting and formatting checks.
+3. **Docker Build:** Builds the Docker image tagged `python-rate-limiter:ci`. This job depends on both the test and lint jobs and runs only after both succeed.
+
+---
+
+## Why This Decision?
+
+GitHub Actions provides an integrated way to automate project validation without introducing a separate CI platform.
+The workflow ensures that:
+- Automated tests run consistently.
+- Redis-backed functionality is tested using an actual Redis service.
+- Compatibility is checked across the configured Python version matrix.
+- Code quality and formatting are verified through Ruff.
+- Docker image buildability is checked automatically.
+- Docker builds are attempted only after the test and lint jobs succeed.
+This reduces dependence on manual validation and provides faster feedback when changes introduce regressions.
+
+---
+
+## Trade-offs
+
+Introducing CI requires maintaining workflow configuration and understanding how GitHub-hosted runners execute jobs.
+The Python version matrix also increases the number of test executions, which affects CI execution time.
+These trade-offs are acceptable because automated validation improves consistency and helps identify problems earlier in the development process.
+
+---
+
+## Current Scope
+
+The v0.9.0 implementation provides **Continuous Integration only**.
+It does not currently include:
+- Automated application deployment.
+- Docker image publishing to a container registry.
+- Continuous Delivery.
+- Continuous Deployment.
+The Docker image is built for verification but is not published as part of the workflow.
+
+---
+
+## Future Evolution
+
+Future infrastructure improvements may extend the existing CI workflow with:
+- Automated Docker image publishing.
+- Deployment automation.
+- Continuous Delivery or Continuous Deployment.
+- Additional deployment and release validation.
+These capabilities will build upon the existing GitHub Actions workflow rather than replacing the current testing and validation process.
 
 ---
 
@@ -1103,7 +1214,8 @@ The key design decisions documented in this file include:
 - Using Redis `TIME` for Redis-backed refill calculations.
 - Using TTL-based cleanup for inactive Redis buckets.
 - Using Docker and Docker Compose for containerized deployment.
-With **v0.8.0**, the project has evolved from a single-process in-memory implementation into a backend-independent rate-limiting system with both in-memory and Redis-backed implementations, together with a containerized FastAPI and Redis deployment environment.
-The goal is not only to build a working rate limiter but also to document the engineering reasoning behind the decisions that transformed a simple algorithm into a production-focused software project.
+- Introducing automated Continuous Integration using GitHub Actions.
+With **v0.9.0**, the project has evolved from a single-process in-memory implementation into a backend-independent rate-limiting system with both in-memory and Redis-backed implementations, a containerized FastAPI and Redis deployment environment, and automated Continuous Integration through GitHub Actions.
+The goal is not only to build a working rate limiter but also to document the engineering reasoning behind the decisions that transformed a simple algorithm into a progressively more maintainable and production-oriented software project.
 
 ---

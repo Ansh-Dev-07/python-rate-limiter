@@ -6,7 +6,7 @@ Testing is an essential part of software engineering. As the project evolves thr
 
 Unlike the README, which introduces the project, or the architecture and design documents, this guide focuses entirely on verifying correctness and maintaining software quality.
 
-Current Testing Version: **v0.8.0**
+Current Testing Version: **v0.9.0**
 
 ---
 
@@ -77,7 +77,7 @@ This separation follows the same design philosophy as the production code: each 
 
 ## Current Testing Scope
 
-At **v0.8.0**, the automated test suite validates:
+At **v0.9.0**, the automated test suite validates:
 - Constructor input validation.
 - Token consumption.
 - Request acceptance.
@@ -97,6 +97,7 @@ At **v0.8.0**, the automated test suite validates:
 - Redis bucket expiration through TTL.
 The tests focus on validating observable behavior rather than unnecessarily coupling tests to internal implementation details.
 The current suite contains **23 automated tests**, including **8 Redis backend integration tests**.
+Starting with **v0.9.0**, the test suite is also executed automatically through GitHub Actions whenever changes are pushed to `main` or a pull request targets `main`. The CI workflow runs the tests across Python 3.10, 3.11, 3.12, and 3.13 using a Redis 7 service.
 
 ---
 
@@ -210,6 +211,49 @@ OK
 ```
 
 Verbose mode displays the name and result of every individual test, making it easier to identify failures.
+
+---
+
+## Continuous Integration
+
+Beginning with **v0.9.0**, the project uses GitHub Actions to automate testing as part of its Continuous Integration (CI) workflow.
+The workflow is defined in:
+
+`.github/workflows/ci.yml`
+
+It is triggered by:
+- Pushes to the `main` branch.
+- Pull requests targeting the `main` branch.
+
+### Automated Test Execution
+
+The CI test job performs the following steps:
+1. Checks out the repository.
+2. Starts a Redis 7 service with a health check.
+3. Sets up the configured Python version.
+4. Installs the project and its dependencies.
+5. Executes the complete test suite.
+The tests run across the following Python versions:
+- Python 3.10
+- Python 3.11
+- Python 3.12
+- Python 3.13
+The workflow executes the same test discovery command used during local development:
+
+`python -m unittest discover`
+
+### Additional CI Checks
+
+Besides automated testing, the workflow includes two additional quality checks:
+- **Lint:** Runs `ruff check .` and `ruff format --check .` to verify code quality and formatting.
+- **Docker Build:** Builds the Docker image tagged `python-rate-limiter:ci`. This job runs only after both the test and lint jobs succeed.
+The Docker build verifies that the application can be packaged successfully. It does not publish the image to a container registry.
+
+### Job Dependencies
+
+The Test and Lint jobs execute independently. The Docker Build job depends on both jobs completing successfully.
+If either the Test or Lint job fails, the Docker Build job does not run.
+This workflow provides automated verification of the project without performing application deployment or release publishing.
 
 ---
 
@@ -482,34 +526,22 @@ Docker environment verification is treated as deployment testing rather than as 
 
 ## v0.9.0 — Continuous Integration
 
-Automated testing will become part of the development workflow through GitHub Actions.
-
-Every push and pull request should automatically:
-
-```
-Developer Push
-       │
-       ▼
-GitHub Actions
-       │
-       ▼
-Install Dependencies
-       │
-       ▼
-Run Unit Tests
-       │
-       ▼
-Report Success / Failure
-```
-
-Continuous Integration helps detect regressions before changes are merged into the main branch.
+In **v0.9.0**, automated testing became part of the development workflow through GitHub Actions.
+The CI workflow automatically validates changes when commits are pushed to `main` or pull requests target `main`.
+The workflow includes:
+- Automated test execution across Python 3.10–3.13.
+- Redis 7 service integration for Redis backend tests.
+- Ruff linting and formatting checks.
+- Docker image build verification.
+The Test and Lint jobs run independently, while the Docker Build job executes only after both succeed.
+This milestone makes automated verification part of the development process rather than relying exclusively on developers to run tests locally.
+The pipeline implements Continuous Integration only. Automated deployment and image publishing are not currently included.
 
 ---
 
 ## Future Testing Goals
 
 As the project approaches **v1.0.0**, the testing strategy may expand to include:
-
 - Performance benchmarking.
 - Load testing.
 - Stress testing.
@@ -523,9 +555,7 @@ As the project approaches **v1.0.0**, the testing strategy may expand to include
 ## Long-Term Vision
 
 The testing strategy is intended to evolve alongside the architecture.
-
 Every major feature should introduce corresponding automated tests so that the project remains reliable as its complexity increases.
-
 The goal is not simply to increase the number of tests, but to ensure that every significant behavior can be verified automatically.
 
 ---
@@ -542,14 +572,16 @@ Throughout this document, we explored:
 - Guidelines for writing new tests.
 - The long-term testing roadmap.
 The project currently focuses on **behavior-focused testing**, validating the public behavior of the package while using targeted integration tests where external components such as FastAPI and Redis are involved.
-At **v0.8.0**, the test suite contains **23 automated tests**, including:
+The **v0.9.0** release also introduced automated Continuous Integration through GitHub Actions, making testing, linting, and Docker build verification part of the development workflow.
+At **v0.9.0**, the test suite contains **23 automated tests**, including:
 - `TokenBucket` tests.
 - `RateLimiter` tests.
 - FastAPI integration tests.
 - Redis backend integration tests.
 The Redis backend tests additionally verify concurrency, token refill, independent users, and TTL-based bucket expiration.
-As the project evolves, the testing strategy will expand alongside future architectural milestones, including Continuous Integration with GitHub Actions, performance testing, load testing, and additional failure and recovery scenarios.
+As the project evolves, the testing strategy will expand alongside future architectural milestones, including expanded performance testing, load testing, stress testing, and additional failure and recovery scenarios.
 The objective is not simply to increase the number of tests, but to ensure that every major feature is accompanied by reliable, repeatable, and automated verification.
 A well-tested project is easier to maintain, easier to extend, and inspires greater confidence in both developers and users.
 Ultimately, testing is not treated as a separate phase of development—it is considered an essential part of building reliable software from the beginning.
+
 ---

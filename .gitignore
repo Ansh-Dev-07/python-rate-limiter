@@ -1,7 +1,9 @@
+
 # Python
 __pycache__/
 *.pyc
 python_rate_limiter.egg-info/
+.pytest_cache/
 
 # Virtual Environment
 venv/

@@ -18,7 +18,7 @@ The goal of this project is to build a production-ready rate limiter incremental
 | ✅ v0.6.0 | FastAPI Integration           | Completed |
 | ✅ v0.7.0 | Redis Backend                 | Completed |
 | ✅ v0.8.0 | Docker                        | Completed |
-| 🔄 v0.9.0 | CI/CD                         | Planned   |
+| ✅ v0.9.0 | Continuous Integration        | Completed |
 | 🎯 v1.0.0 | Production-Ready Release      | Goal      |
 
 ---
@@ -246,17 +246,39 @@ The containerized deployment was verified through Docker image building, service
 
 ---
 
-## 🔄 v0.9.0 — CI/CD
+## ✅ v0.9.0 — Continuous Integration
 
 ### Objectives
-- Automatically run tests on every GitHub push.
-- Configure GitHub Actions.
-- Maintain code quality through automated workflows.
+
+- Automate testing through GitHub Actions.
+- Verify code quality and formatting automatically.
+- Validate Docker image builds.
+- Run automated checks across multiple Python versions.
 
 ### Key Learning Objectives
+
 - GitHub Actions
 - Continuous Integration
 - Automated testing workflows
+- CI job dependencies
+- Docker build verification
+
+### Features Implemented
+
+- Added `.github/workflows/ci.yml`.
+- Configured workflow triggers for pushes to `main` and pull requests targeting `main`.
+- Added automated testing across Python 3.10, 3.11, 3.12, and 3.13.
+- Added Redis 7 as a service for backend integration tests.
+- Added automated linting using Ruff.
+- Added formatting verification using Ruff.
+- Added Docker image build verification.
+- Configured the Docker Build job to run only after the Test and Lint jobs succeed.
+
+### Outcome
+
+The project now uses GitHub Actions to automatically validate code changes through testing, linting, formatting checks, and Docker image build verification.
+The CI workflow improves development reliability by detecting issues before changes are integrated into the main branch.
+This milestone implements Continuous Integration only. Automated deployment, container registry publishing, and package publishing remain future improvements.
 
 ---
 
@@ -269,7 +291,8 @@ The containerized deployment was verified through Docker image building, service
 - Stable public release.
 
 ### Expected Outcome
-A well-tested, maintainable, deployment-ready, and production-focused Python Rate Limiter demonstrating the complete engineering journey from a simple algorithm to a deployable backend component.
+
+A well-tested, maintainable, deployment-oriented, and production-focused Python Rate Limiter demonstrating the complete engineering journey from a simple algorithm to a deployable backend component.
 
 ---
 
@@ -279,3 +302,5 @@ This project is intentionally built through versioned milestones.
 Each release introduces one major software engineering concept instead of implementing everything at once. The objective is not only to build a rate limiter but also to understand the engineering decisions behind it.
 The roadmap may evolve as the project grows, but every release focuses on one major engineering milestone. This incremental approach encourages learning the reasoning behind each feature instead of simply adding functionality.
 The long-term objective is not just to build a rate limiter, but to understand how production software evolves through architecture, testing, packaging, APIs, infrastructure, and deployment.
+
+---

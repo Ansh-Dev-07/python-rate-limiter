@@ -1,19 +1,15 @@
 # Architecture
 
 This document explains the architecture of the **Python Rate Limiter** project.
-
 Unlike the README, which provides a high-level overview, this document focuses on the internal software architecture, package organization, component responsibilities, and request flow.
-
 The architecture evolves with each project release and is intentionally designed to demonstrate software engineering principles such as modularity, separation of concerns, maintainability, and scalability.
-
-Current Architecture Version: **v0.8.0**
+Current Architecture Version: **v0.9.0**
 
 ---
 
 # High-Level Architecture
 
-At **v0.8.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment.
-
+At **v0.9.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment.
 The `RateLimiter` acts as the main public interface and delegates rate-limiting operations to a backend implementing the `RateLimiterBackend` interface.
 
 ```text
@@ -52,7 +48,6 @@ The `RateLimiter` acts as the main public interface and delegates rate-limiting 
                                      Redis
 ```
 Each component has a distinct responsibility.
-
 • The client sends requests through the available interface.
 • FastAPI handles HTTP routing, request validation, and HTTP responses.
 • RateLimiter provides the main public interface and delegates requests to the configured backend.
@@ -61,12 +56,10 @@ Each component has a distinct responsibility.
 • TokenBucket implements token state and refill behavior for the in-memory backend.
 • RedisBackend manages Redis-backed rate limiting using an atomic Lua script.
 • Redis stores bucket state externally for Redis-backed requests.
-
 The FastAPI layer remains separate from the core rate-limiting package. The ratelimiter package does not depend on FastAPI.
-
 The v0.7.0 backend abstraction allows storage implementations to evolve independently from the public RateLimiter interface.
-
 In **v0.8.0**, Docker is introduced as a deployment layer around the existing application architecture. The containerized deployment runs the FastAPI application and Redis as separate services connected through Docker Compose networking.
+In **v0.9.0**, GitHub Actions is introduced to automatically validate changes through testing, linting, formatting checks, and Docker image build verification. This CI pipeline operates independently of the application's runtime architecture.
 
 ---
 
@@ -101,6 +94,10 @@ python-rate-limiter/
 │   ├── test_token_bucket.py
 │   ├── test_api.py
 │   └── test_redis_backend.py
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 │
 ├── docs/
 │   ├── ARCHITECTURE.md
@@ -176,6 +173,18 @@ Contains automated tests for both the core rate-limiting package and the FastAPI
 | `test_redis_backend.py` | Tests Redis-backed rate limiting, concurrent requests, validation, and bucket expiration. |
 
 Separating tests from production code improves maintainability and makes it easier to extend the project while preventing regressions.
+
+---
+
+### `.github/workflows/`
+
+Contains GitHub Actions workflow configurations used to automate project validation.
+
+| File | Responsibility |
+|------|----------------|
+| `ci.yml` | Defines the CI pipeline for automated testing, linting, formatting checks, and Docker image build verification. |
+
+The workflow runs when changes are pushed to `main` or when pull requests target `main`.
 
 ---
 
@@ -317,16 +326,12 @@ HTTP Client
 ### Responsibility
 
 The `RateLimiter` acts as the main public interface of the core package.
-
-In **v0.7.0**, it delegates rate-limiting requests to a configured `RateLimiterBackend`.
-
+Since **v0.7.0**, it delegates rate-limiting requests to a configured `RateLimiterBackend`.
 It is responsible for:
-
 - Providing the public rate-limiting interface.
 - Creating the default `InMemoryBackend` when no backend is supplied.
 - Storing the configured backend.
 - Delegating `allow_request()` calls to that backend.
-
 The `RateLimiter` does not directly manage user buckets or implement the Token Bucket algorithm.
 
 ### Why This Separation?
@@ -504,7 +509,7 @@ This separation reduces coupling and allows additional storage backends to be in
 
 # Request Lifecycle
 
-At **v0.8.0**, requests can reach the rate-limiting core through two entry points:
+At **v0.9.0**, requests can reach the rate-limiting core through two entry points:
 1. Direct Python library usage.
 2. The FastAPI HTTP integration.
 
@@ -1046,45 +1051,68 @@ The core rate-limiting architecture remains independent from Docker-specific imp
 
 ---
 
-## v0.9.0 — CI/CD
+## ✅ v0.9.0 — Continuous Integration (GitHub Actions)
 
-Continuous Integration will automatically verify code quality for every GitHub push.
+Version **v0.9.0** introduces an automated Continuous Integration pipeline using GitHub Actions.
+The workflow is defined in `.github/workflows/ci.yml` and is triggered by:
+- Pushes to the `main` branch.
+- Pull requests targeting the `main` branch.
+The CI pipeline contains three jobs, with the Docker build job depending on the successful completion of both the test and lint jobs:
 
-Planned workflow:
+**1. Test Job**
+- Runs on Ubuntu.
+- Uses a Python version matrix covering Python 3.10, 3.11, 3.12, and 3.13.
+- Starts a Redis 7 service for Redis backend testing.
+- Installs the project and executes the automated test suite.
 
+**2. Lint Job**
+- Runs Ruff lint checks using `ruff check .`.
+- Verifies formatting using `ruff format --check .`.
+
+**3. Docker Build Job**
+- Runs only after both the test and lint jobs succeed.
+- Builds the Docker image using the project's Dockerfile.
+- Uses the CI image tag `python-rate-limiter:ci`.
+
+The workflow can be represented as:
+
+```text
+          Push / Pull Request
+                   │
+                   ▼
+             GitHub Actions
+                   │
+             ┌─────┴─────┐
+             ▼           ▼
+         Test Job     Lint Job
+             │           │
+             └─────┬─────┘
+                   │
+          Both jobs succeed
+                   │
+                   ▼
+          Docker Build Job
+                   │
+                   ▼
+             CI Result
 ```
-Git Push
-    │
-    ▼
-GitHub Actions
-    │
-    ▼
-Run Tests
-    │
-    ▼
-Build Package
-    │
-    ▼
-Success / Failure
-```
 
-This ensures that every change is automatically validated before integration.
+This pipeline automatically verifies application behavior, code quality, formatting, and Docker image build compatibility.
+The current implementation provides Continuous Integration (CI) only. It does not automatically deploy the application, publish Docker images to a registry, or provide Continuous Delivery (CD).
 
 ---
 
 ## v1.0.0 — Production Ready
 
 The final release aims to combine all previous milestones into a maintainable, reusable, and production-focused Python package.
-
 Expected characteristics include:
-
 - Modular architecture
 - Automated testing
 - Thread-safe implementation
 - Redis-backed storage
 - FastAPI integration
 - Docker support
-- CI/CD automation
+- Automated Continuous Integration using GitHub Actions
 - Comprehensive documentation
 
 ---
@@ -1092,7 +1120,6 @@ Expected characteristics include:
 # Architecture Principles
 
 Throughout every release, the architecture follows several guiding principles:
-
 - Separation of concerns
 - Single Responsibility Principle (SRP)
 - Modularity
@@ -1106,9 +1133,7 @@ Throughout every release, the architecture follows several guiding principles:
 ## Separation of Concerns
 
 Each component should have a clearly defined responsibility.
-
 The FastAPI layer handles HTTP concerns, while the `ratelimiter` package handles rate-limiting behavior.
-
 This prevents web-framework-specific logic from becoming part of the core algorithm.
 
 ---
@@ -1144,9 +1169,7 @@ Keeping these responsibilities separate makes individual components easier to un
 ## Integration-Layer Separation
 
 The FastAPI integration introduced in **v0.6.0** is treated as an integration layer around the core package.
-
 The API communicates with the `RateLimiter` through its public interface rather than implementing rate-limiting behavior itself.
-
 This allows the same core package to be used through different interfaces without duplicating the underlying logic.
 
 ---
@@ -1154,15 +1177,13 @@ This allows the same core package to be used through different interfaces withou
 ## Modularity
 
 The project is divided into focused modules and packages rather than keeping all functionality in a single file.
-
 The current structure separates:
-
 - Core rate-limiting interface and algorithm components.
 - Backend implementations.
 - FastAPI integration.
 - Automated tests.
 - Technical documentation.
-
+- CI workflow configuration.
 This structure provides a foundation for future architectural changes.
 
 ---
@@ -1170,7 +1191,6 @@ This structure provides a foundation for future architectural changes.
 ## Maintainability
 
 The architecture favors simple components with clear responsibilities over unnecessary abstraction.
-
 New functionality should be introduced only when it provides a clear architectural or functional benefit.
 
 ---
@@ -1178,7 +1198,6 @@ New functionality should be introduced only when it provides a clear architectur
 ## Extensibility
 
 The current architecture is designed to accommodate future integrations.
-
 For example, the backend abstraction allows the existing in-memory implementation and Redis implementation to coexist without requiring the FastAPI layer to implement storage-specific behavior.
 
 ---
@@ -1186,7 +1205,6 @@ For example, the backend abstraction allows the existing in-memory implementatio
 ## Incremental Evolution
 
 The project is intentionally developed through versioned milestones.
-
 Each release introduces a major engineering concept:
 
 ```text
@@ -1198,12 +1216,11 @@ v0.5.0 → Python Packaging
 v0.6.0 → FastAPI Integration
 v0.7.0 → Backend Abstraction + Redis Backend
 v0.8.0 → Docker
-v0.9.0 → CI/CD
+v0.9.0 → Continuous Integration (GitHub Actions)
 v1.0.0 → Production Ready
 ```
 
 Rather than implementing every feature from the beginning, the project evolves through small, well-defined engineering milestones.
-
 This approach allows each architectural change to be implemented, tested, documented, and understood before the next major capability is introduced.
 
 ---
@@ -1240,5 +1257,5 @@ RateLimiterBackend
 
 The architecture now separates the public rate-limiting interface from backend-specific state management.
 This allows the in-memory and Redis implementations to evolve independently while preserving the same `RateLimiter` interface.
-Future releases will extend the infrastructure around this architecture rather than replacing the existing backend boundary.
+The GitHub Actions CI pipeline introduced in v0.9.0 validates the existing application architecture through automated testing, linting, formatting checks, and Docker image build verification. It operates independently of the runtime request-processing flow.
 Docker is now implemented as a deployment layer around the existing application and package structure. Future infrastructure additions such as CI/CD will build upon this architecture without changing the existing backend boundary.

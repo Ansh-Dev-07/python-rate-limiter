@@ -1,8 +1,10 @@
 # Python Rate Limiter
 
-A production-focused **Token Bucket Rate Limiter** implemented in Python, built incrementally from a simple in-memory algorithm into a reusable, well-tested package with a FastAPI HTTP interface, Redis backend, and Docker-based deployment.
-This project documents the engineering journey of designing, testing, packaging, and exposing a backend component through modern software engineering practices.
-Current Version: **v0.8.0**
+[![CI](https://github.com/Ansh-Dev-07/python-rate-limiter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ansh-Dev-07/python-rate-limiter/actions/workflows/ci.yml)
+
+A production-oriented **Token Bucket Rate Limiter** implemented in Python, built incrementally from a simple in-memory algorithm into a reusable, well-tested package with a FastAPI HTTP interface, Redis backend, Docker-based deployment, and automated CI pipeline using GitHub Actions. This project documents the engineering journey of designing, testing, packaging, and improving a backend component through modern software engineering practices.
+
+**Current Version:** v0.9.0
 
 ---
 
@@ -21,7 +23,10 @@ The repository demonstrates the progression from:
 * Redis-backed storage
 * Backend abstraction
 * Docker-based deployment
-* (Upcoming) CI/CD automation
+* Automated CI checks using GitHub Actions
+* Multi-version Python testing
+* Automated linting and formatting checks
+* Docker image build verification
 Every version remains available through GitHub Releases, allowing the evolution of the project to be explored step by step.
 
 ---
@@ -35,7 +40,7 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * ✅ Lazy token refill
 * ✅ Independent buckets for multiple users
 * ✅ Thread-safe implementation
-* ✅ Automated unit tests
+* ✅ Automated unit and integration tests
 * ✅ Reusable Python package
 * ✅ Installable using `pip`
 * ✅ FastAPI HTTP interface
@@ -44,6 +49,10 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * ✅ Atomic Redis operations using Lua
 * ✅ Redis server-side time
 * ✅ Redis TTL-based bucket cleanup
+* ✅ GitHub Actions CI pipeline
+* ✅ Automated testing across Python 3.10–3.13
+* ✅ Ruff linting and formatting checks
+* ✅ Automated Docker image build verification
 
 ### Current Scope
 
@@ -56,6 +65,10 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * Modular Python package structure
 * FastAPI-based HTTP API
 * Shared external rate-limit state through Redis
+* Automated CI pipeline triggered by pushes and pull requests targeting `main`
+* Python compatibility testing across multiple versions
+* Automated code quality checks using Ruff
+* Docker image build verification through GitHub Actions
 
 ---
 
@@ -126,9 +139,11 @@ InMemoryBackend  RedisBackend
 The in-memory backend stores user buckets inside the Python process, while the Redis backend stores bucket state externally in Redis.
 Each Redis-backed user bucket is stored using a Redis hash containing:
 
+```text
 ratelimiter:user:<user>
 ├── current_tokens
 └── last_refill_time
+```
 
 The Redis backend performs the token refill, request decision, state update, and TTL refresh inside a Lua script.
 Redis server-side time is used for refill calculations, and inactive buckets are automatically removed through Redis key expiration.
@@ -148,6 +163,7 @@ From the project root:
 ```bash
 uvicorn api.main:app --reload
 ```
+> **Redis note:** The current FastAPI configuration uses `RedisBackend`. Ensure that a Redis server is running and that the Redis connection settings are configured before starting the API locally. Docker Compose handles the Redis service configuration automatically.
 
 The API will start locally and can be accessed through:
 
@@ -276,6 +292,33 @@ For detailed Docker architecture, configuration, networking, testing, and deploy
 
 ---
 
+## Continuous Integration
+
+The project uses **GitHub Actions** to automatically verify changes through a CI pipeline.
+The workflow is defined in `.github/workflows/ci.yml` and runs on:
+* Pushes to the `main` branch.
+* Pull requests targeting the `main` branch.
+
+### CI Pipeline
+
+The workflow contains three jobs:
+
+| Job | Responsibility |
+|---|---|
+| `test` | Runs the automated test suite across Python 3.10, 3.11, 3.12, and 3.13, using Redis 7 as a service. |
+| `lint` | Runs Ruff linting and formatting checks. |
+| `docker-build` | Builds the Docker image after both testing and linting succeed. |
+
+The Docker build job depends on the successful completion of the `test` and `lint` jobs.
+The workflow verifies the Docker image using the local CI tag:
+
+`python-rate-limiter:ci`
+
+The pipeline provides automated validation of application behavior, code quality, and Docker image build compatibility.
+**Note:** This implementation provides Continuous Integration (CI). It does not automatically deploy the application or publish Docker images to a registry.
+
+---
+
 ## Project Structure
 
 ```text
@@ -302,12 +345,17 @@ python-rate-limiter/
 │   ├── test_api.py
 │   └── test_redis_backend.py
 │
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── TOKEN_BUCKET.md
 │   ├── DESIGN_DECISIONS.md
 │   ├── TESTING.md
 │   ├── REDIS_BACKEND.md
+│   ├── CI_CD.md
 │   └── DOCKER.md
 │
 ├── Dockerfile
@@ -323,30 +371,33 @@ python-rate-limiter/
 
 ### File Overview
 
-| File / Directory              | Purpose                                                                          |
-|-------------------------------|----------------------------------------------------------------------------------|
-| `ratelimiter/`                | Core Python package containing the rate-limiting implementation.                 |
-| `ratelimiter/backends/`       | Backend abstraction and storage implementations for the rate limiter.            |
-| `api/`                        | FastAPI application layer exposing the rate limiter through HTTP endpoints.      |
-| `tests/`                      | Automated test suite for the core package and API.                               |
-| `tests/test_redis_backend.py` | Integration tests for Redis-backed rate limiting.                                |
-| `docs/`                       | Detailed project documentation.                                                  |
-| `pyproject.toml`              | Python package configuration and project metadata.                               |
-| `README.md`                   | Project overview, installation, usage, and API quick start.                      |
-| `CHANGELOG.md`                | Version history and notable changes.                                             |
-| `PROJECT_TIMELINE.md`         | Long-term roadmap and engineering milestones.                                    |
-| `LICENSE`                     | MIT License.                                                                     |
-| `.gitignore`                  | Prevents unnecessary files from being committed to Git.                          |
-| `Dockerfile`                  | Defines the container image for the FastAPI application.                         |
-| `docker-compose.yml`          | Defines the FastAPI and Redis services and their Docker networking.              |
-| `.dockerignore`               | Excludes unnecessary and local development files from the Docker build context.  |
+| File / Directory              | Purpose                                                                                      |
+|-------------------------------|----------------------------------------------------------------------------------------------|
+| `ratelimiter/`                | Core Python package containing the rate-limiting implementation.                             |
+| `ratelimiter/backends/`       | Backend abstraction and storage implementations for the rate limiter.                        |
+| `api/`                        | FastAPI application layer exposing the rate limiter through HTTP endpoints.                  |
+| `tests/`                      | Automated test suite for the core package, FastAPI API, and Redis backend.                   |
+| `tests/test_redis_backend.py` | Integration tests for Redis-backed rate limiting.                                            |
+| `docs/`                       | Detailed project documentation.                                                              |
+| `pyproject.toml`              | Python package configuration and project metadata.                                           |
+| `README.md`                   | Project overview, installation, usage, and API quick start.                                  |
+| `CHANGELOG.md`                | Version history and notable changes.                                                         |
+| `PROJECT_TIMELINE.md`         | Long-term roadmap and engineering milestones.                                                |
+| `LICENSE`                     | MIT License.                                                                                 |
+| `.gitignore`                  | Prevents unnecessary files from being committed to Git.                                      |
+| `Dockerfile`                  | Defines the container image for the FastAPI application.                                     |
+| `docker-compose.yml`          | Defines the FastAPI and Redis services and their Docker networking.                          |
+| `.dockerignore`               | Excludes unnecessary and local development files from the Docker build context.              |
+| `.github/workflows/ci.yml`    | GitHub Actions workflow for automated testing, linting, and Docker image build verification. |
 
 ---
 
+
 ## Current Limitations
 
-The project now supports in-memory and Redis-backed rate limiting, FastAPI integration, and Docker-based deployment. Several operational and production infrastructure capabilities remain outside the current scope.
-The following capabilities are **not** included in **v0.8.0**:
+The project now supports in-memory and Redis-backed rate limiting, FastAPI integration, Docker-based deployment, and automated Continuous Integration.
+Several operational and production infrastructure capabilities remain outside the current scope.
+The following capabilities are **not** included in **v0.9.0**:
 * No automatic cleanup of inactive in-memory buckets
 * No Redis connection health checks
 * No automatic Redis reconnection
@@ -356,10 +407,12 @@ The following capabilities are **not** included in **v0.8.0**:
 * No demonstrated multi-server deployment
 * No persistent Redis volume in the Docker Compose configuration
 * No Kubernetes deployment
-* No CI/CD pipeline
+* No automated application deployment
+* No automated Continuous Delivery (CD)
 * Container images are not published to a registry
 * Not yet published to PyPI
 These capabilities may be addressed in future releases as the project evolves.
+
 
 ---
 
@@ -367,18 +420,18 @@ These capabilities may be addressed in future releases as the project evolves.
 
 The project continues to evolve through incremental releases.
 
-| Version | Milestone                           | Status        |
-| ------- | ----------------------------------- | ------------- |
-| v0.1.0  | Core Token Bucket                   | ✅ Completed |
-| v0.2.0  | Multi-User Rate Limiter             | ✅ Completed |
-| v0.3.0  | Thread-Safe Rate Limiter            | ✅ Completed |
-| v0.4.0  | Testing & Quality                   | ✅ Completed |
-| v0.5.0  | Packaging & Project Structure       | ✅ Completed |
-| v0.6.0  | FastAPI Integration                 | ✅ Completed |
-| v0.7.0  | Redis Backend & Backend Abstraction | ✅ Completed |
-| v0.8.0  | Docker                              | ✅ Completed |
-| v0.9.0  | CI/CD                               | 🔄 Planned   |
-| v1.0.0  | Production Ready                    | 🎯 Goal      |
+| Version | Milestone                               | Status        |
+| ------- | --------------------------------------- | ------------- |
+| v0.1.0  | Core Token Bucket                       | ✅ Completed |
+| v0.2.0  | Multi-User Rate Limiter                 | ✅ Completed |
+| v0.3.0  | Thread-Safe Rate Limiter                | ✅ Completed |
+| v0.4.0  | Testing & Quality                       | ✅ Completed |
+| v0.5.0  | Packaging & Project Structure           | ✅ Completed |
+| v0.6.0  | FastAPI Integration                     | ✅ Completed |
+| v0.7.0  | Redis Backend & Backend Abstraction     | ✅ Completed |
+| v0.8.0  | Docker                                  | ✅ Completed |
+| v0.9.0  | Continuous Integration (GitHub Actions) | ✅ Completed |
+| v1.0.0  | Production Ready                        | 🎯 Goal      |
 
 ---
 
@@ -386,16 +439,17 @@ The project continues to evolve through incremental releases.
 
 Detailed documentation is available in the `docs/` directory.
 
-| Document                   | Description                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `docs/ARCHITECTURE.md`     | Software architecture, package structure, request flow, concurrency, and API integration.              |
-| `docs/TOKEN_BUCKET.md`     | In-depth explanation of the Token Bucket algorithm and rate-limiting concepts.                         |
-| `docs/DESIGN_DECISIONS.md` | Engineering decisions, alternatives, trade-offs, and implementation rationale.                         |
-| `docs/TESTING.md`          | Testing strategy, test structure, current coverage, and future testing roadmap.                        |
-| `CHANGELOG.md`             | Complete release history.                                                                              |
-| `PROJECT_TIMELINE.md`      | Project roadmap and engineering milestones.                                                            |
-| `docs/REDIS_BACKEND.md`    | Redis backend architecture, data model, Lua processing, server-side time, TTL, and testing.            |
-| `docs/DOCKER.md`           | Docker architecture, containerization, Compose configuration, networking, and deployment instructions. |
+| Document                   | Description                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/ARCHITECTURE.md`     | Software architecture, package structure, request flow, concurrency, and API integration.                                       |
+| `docs/TOKEN_BUCKET.md`     | In-depth explanation of the Token Bucket algorithm and rate-limiting concepts.                                                  |
+| `docs/DESIGN_DECISIONS.md` | Engineering decisions, alternatives, trade-offs, and implementation rationale.                                                  |
+| `docs/TESTING.md`          | Testing strategy, test structure, current coverage, and future testing roadmap.                                                 |
+| `CHANGELOG.md`             | Complete release history.                                                                                                       |
+| `PROJECT_TIMELINE.md`      | Project roadmap and engineering milestones.                                                                                     |
+| `docs/REDIS_BACKEND.md`    | Redis backend architecture, data model, Lua processing, server-side time, TTL, and testing.                                     |
+| `docs/DOCKER.md`           | Docker architecture, containerization, Compose configuration, networking, and deployment instructions.                          |
+| `docs/CI_CD.md`            | Documents the GitHub Actions CI workflow, automated testing, linting, Docker build verification, and future CI/CD improvements. |
 
 > For the complete release history, see **CHANGELOG.md**.
 

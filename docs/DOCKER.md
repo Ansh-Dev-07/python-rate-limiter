@@ -454,6 +454,25 @@ The Redis container in this milestone provides the external runtime state requir
 
 ---
 
+# Docker Build Verification in CI
+
+Starting with v0.9.0, the Docker image build is also verified automatically through GitHub Actions.
+The CI workflow is defined in:
+
+```text
+.github/workflows/ci.yml
+```
+
+The Docker build job:
+- Builds the project Docker image using the repository's Dockerfile.
+- Runs only after both the test and lint jobs succeed.
+- Tags the image as python-rate-limiter:ci.
+This verifies that the Docker image can be built successfully as part of the CI pipeline.
+The workflow does not publish the image to a container registry or deploy the application automatically.
+Docker image build verification is part of Continuous Integration, not Continuous Delivery or Continuous Deployment.
+
+---
+
 # Current Scope
 
 The v0.8.0 Docker implementation provides:
@@ -479,7 +498,7 @@ The current Docker implementation does not include:
 * Authentication/TLS configuration management.
 * Kubernetes deployment.
 * Production orchestration.
-* CI/CD automation.
+* Automated deployment.
 * Container image publishing.
 These capabilities may be considered in future releases.
 
@@ -488,8 +507,7 @@ These capabilities may be considered in future releases.
 # Future Improvements
 
 Future infrastructure milestones may extend the Docker deployment with:
-* CI/CD automation.
-* Automated Docker image builds.
+* Automated deployment.
 * Container image publishing.
 * Health checks.
 * Improved failure handling.
@@ -519,3 +537,6 @@ Redis Container
 ```
 
 This milestone extends the project from a locally runnable backend component into a reproducible containerized deployment while keeping the core rate-limiting architecture independent from Docker.
+Starting with v0.9.0, GitHub Actions also verifies the Docker image build as part of the Continuous Integration workflow. This provides automated build validation without introducing image publishing or deployment.
+
+---

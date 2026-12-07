@@ -424,10 +424,11 @@ The project currently supports:
 - Thread-safe in-memory processing.
 - Lazy token refill.
 Future releases may extend the surrounding system with:
-- CI/CD automation.
+- Automated deployment and image publishing.
 - Performance benchmarking.
-- Additional operational and deployment capabilities.
-Docker deployment was introduced in v0.8.0 and provides a containerized environment around the existing rate-limiting implementation.
+- Additional operational capabilities.
+Docker deployment was introduced in **v0.8.0** and provides a containerized environment around the existing rate-limiting implementation.
+Automated Continuous Integration through GitHub Actions was introduced in **v0.9.0**. It validates the project through automated testing, linting, and Docker build verification without changing the Token Bucket algorithm.
 These improvements are expected to build upon the existing Token Bucket algorithm rather than replace it.
 
 ---
@@ -642,7 +643,7 @@ Throughout this document, we explored:
 - Common real-world applications.
 This project builds upon these concepts by implementing the Token Bucket algorithm as a reusable, thread-safe Python package.
 Rather than implementing every possible feature at once, the project evolves incrementally through versioned releases. Each release introduces a single software engineering milestone while preserving the core principles of the Token Bucket algorithm.
-With FastAPI providing an HTTP integration in v0.6.0 and the backend abstraction with Redis support introduced in v0.7.0, the surrounding architecture can continue evolving with Docker, CI/CD, and future infrastructure improvements while the underlying Token Bucket algorithm remains unchanged.
+With FastAPI providing an HTTP integration in **v0.6.0**, backend abstraction and Redis support introduced in **v0.7.0**, Docker deployment added in **v0.8.0**, and automated Continuous Integration introduced in **v0.9.0**, the surrounding architecture can continue evolving through automated deployment and other infrastructure improvements while the underlying Token Bucket algorithm remains unchanged.
 This demonstrates an important software engineering principle:
 > **A well-designed core algorithm should remain stable while the surrounding architecture continues to evolve.**
 The Token Bucket algorithm therefore serves not only as the foundation of this project, but also as an excellent example of how a simple algorithm can evolve into a production-focused backend component through thoughtful engineering and incremental design.

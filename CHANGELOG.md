@@ -5,6 +5,51 @@ The project follows [Semantic Versioning](https://semver.org/) to manage release
 
 ---
 
+## [v0.9.0] - 2026-12-08
+
+### Added
+
+- Added a GitHub Actions workflow at `.github/workflows/ci.yml`.
+- Added automated test execution on pushes to `main` and pull requests targeting `main`.
+- Added a Python version matrix covering Python 3.10, 3.11, 3.12, and 3.13.
+- Added a Redis 7 service for automated Redis backend integration testing.
+- Added automated linting using Ruff.
+- Added automated code-format verification using Ruff.
+- Added Docker image build verification through GitHub Actions.
+
+### Changed
+
+- Made the Docker build job depend on the successful completion of both the test and lint jobs.
+- Extended the development workflow to automatically validate tests, code quality, formatting, and Docker image builds.
+
+### Documentation
+
+- Added `CI_CD.md` documenting the GitHub Actions workflow and its scope.
+- Updated `README.md` to document the Continuous Integration workflow.
+- Updated `ARCHITECTURE.md` with the CI workflow architecture.
+- Updated `TESTING.md` with automated CI testing details.
+- Updated `REDIS_BACKEND.md` with Redis integration testing in CI.
+- Updated `DOCKER.md` with Docker build verification in CI.
+- Updated `DESIGN_DECISIONS.md` with the Continuous Integration design decision.
+- Updated the project timeline and version history.
+
+### Verification
+
+- Verified all 23 automated tests successfully.
+- Verified the test suite across Python 3.10, 3.11, 3.12, and 3.13 through the CI workflow.
+- Verified Ruff lint checks.
+- Verified Ruff formatting checks.
+- Verified Docker image build through GitHub Actions.
+
+### Known Limitations
+
+- No automated application deployment.
+- No automated Docker image publishing to a container registry.
+- No automated package publishing to PyPI.
+- No demonstrated production deployment pipeline.
+
+---
+
 ## [v0.8.0] - 2026-09-25
 
 ### Added

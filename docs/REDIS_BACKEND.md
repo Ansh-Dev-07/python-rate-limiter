@@ -3,7 +3,7 @@
 ## Overview
 
 Version `v0.7.0` introduces Redis as an alternative storage backend for the rate limiter.
-Current Documentation Version: `v0.8.0`
+Current Documentation Version: `v0.9.0`
 The earlier versions of the project stored user buckets inside a Python dictionary:
 
 ```text
@@ -608,6 +608,7 @@ The current implementation does **not** yet provide:
 * A demonstrated multi-server deployment
 The `v0.7.0` Redis backend remains a storage architecture, while `v0.8.0` adds Docker-based deployment of the FastAPI application and Redis service.
 The current Docker deployment does not provide persistent Redis storage, health checks, automatic recovery, or a demonstrated multi-server production deployment.
+Starting with **v0.9.0**, the project also includes a GitHub Actions CI workflow that runs Redis backend integration tests using a Redis 7 service. The workflow executes the complete test suite across Python 3.10, 3.11, 3.12, and 3.13.
 
 ---
 
@@ -668,6 +669,17 @@ localhost:6379
 ```
 
 The Redis test suite is therefore different from the purely in-memory unit tests because it depends on an external Redis service.
+
+---
+
+## Redis Testing in CI
+
+The Redis backend integration tests are also executed automatically through GitHub Actions.
+The CI workflow:
+- Starts a Redis 7 service with a health check.
+- Runs the Redis integration tests as part of the complete `unittest` suite.
+- Executes tests across Python 3.10, 3.11, 3.12, and 3.13.
+This ensures that Redis-backed functionality is verified automatically across the supported Python version matrix whenever changes are pushed to `main` or a pull request targets `main`.
 
 ---
 
@@ -733,9 +745,28 @@ FastAPI Container
    RedisBackend
         ↓
  Redis Container
- ```
+```
 
 Docker Compose provides the deployment environment and service networking, while the Redis backend continues to handle the rate-limit state and atomic request processing.
+
+The `v0.9.0` development milestone adds automated Continuous Integration through GitHub Actions:
+
+```text
+v0.9
+
+GitHub Actions
+      |
+      ├── Test
+      |     └── Python 3.10–3.13 + Redis 7
+      |
+      ├── Lint
+      |     └── Ruff
+      |
+      └── Docker Build
+            └── Depends on Test and Lint
+```
+
+This CI workflow validates the project independently of its runtime architecture. It does not perform automated deployment or Docker image publishing.
 
 ---
 
@@ -749,7 +780,7 @@ Potential future work includes:
 * Configuration management
 * Redis persistence configuration
 * Multi-instance application deployment
-* CI/CD integration with Redis
+* Automated deployment and image publishing
 * Production deployment
 * Additional backend implementations
 The Docker-based deployment introduced in v0.8.0 provides the current containerized environment for the FastAPI application and Redis backend, while the areas above remain outside the current implementation.

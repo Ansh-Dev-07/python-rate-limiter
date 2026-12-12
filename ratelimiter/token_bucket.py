@@ -3,7 +3,7 @@ from threading import Lock
 
 
 class TokenBucket:
-    def __init__(self, capacity, refill_rate):
+    def __init__(self, capacity, refill_rate, clock=time.monotonic):
         if capacity <= 0:
             raise ValueError("Capacity must be greater than 0")
         self.capacity = capacity
@@ -11,7 +11,8 @@ class TokenBucket:
             raise ValueError("Refill rate must be greater than 0")
         self.refill_rate = refill_rate
         self.current_tokens = capacity
-        current_time = time.time()
+        self.clock = clock
+        current_time = self.clock()
         self.last_refill_time = current_time
         self.lock = Lock()
 
@@ -25,7 +26,7 @@ class TokenBucket:
                 return False
 
     def _refill_tokens(self):
-        current_time = time.time()
+        current_time = self.clock()
         elapsed_time = current_time - self.last_refill_time
         new_token_amt = elapsed_time * self.refill_rate
         self.current_tokens = min(self.capacity, self.current_tokens + new_token_amt)

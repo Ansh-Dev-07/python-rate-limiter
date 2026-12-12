@@ -10,7 +10,7 @@ Every software project involves trade-offs. There are usually multiple valid sol
 
 The decisions documented here were made after considering simplicity, maintainability, scalability, learning objectives, and future extensibility.
 
-Current Version: **v0.9.0**
+Current Version: **v1.0.0**
 
 ---
 
@@ -218,9 +218,9 @@ This behavior is intentional and avoids unnecessary background work without affe
 ## Future Evolution
 
 The lazy refill strategy continues to be used across the project's current backends.
-For the in-memory implementation, refill calculations are performed when a bucket is accessed.
-For the Redis implementation, the same lazy refill principle is performed atomically inside the Redis Lua script.
-The refill strategy is expected to remain unchanged as the project evolves through Docker deployment, Continuous Integration, and future infrastructure improvements.
+- For `InMemoryBackend`, refill calculations use Python's monotonic clock through `time.monotonic()`. The clock is injectable, allowing deterministic testing without relying on real-time delays.
+- For `RedisBackend`, refill calculations use Redis `TIME` inside the Lua script, keeping the operation atomic with the associated bucket state updates.
+Both implementations preserve the same lazy refill principle while using time sources appropriate to their respective environments.
 
 ---
 
@@ -710,11 +710,11 @@ Future releases may expand the testing strategy with:
 - Load testing.
 - Additional integration testing.
 - Failure and recovery testing.
-The current test suite already includes:
-- `TokenBucket` unit tests.
+The v1.0.0 test suite contains 33 automated tests covering:
+- `TokenBucket` unit tests, including deterministic clock behavior and concurrency.
 - `RateLimiter` tests.
-- FastAPI tests.
-- Redis backend integration tests.
+- FastAPI tests, including request validation and Redis failure responses.
+- Redis backend integration tests, including dynamic TTL calculation and bucket expiration.
 Automated testing will remain a fundamental part of the project's development workflow.
 
 ---
@@ -921,19 +921,24 @@ It provides:
 - Greater flexibility in Redis client configuration.
 - Clear separation between connection management and rate-limiting behavior.
 - Better control for applications embedding the backend.
-The current implementation does not perform Redis health checks, automatic reconnection, or failure recovery.
+The `RedisBackend` does not implement its own health checks, automatic reconnection, or application-level failure recovery. The FastAPI integration handles Redis connection errors and timeouts by returning HTTP `503` responses. Docker Compose separately provides a Redis health check for service startup.
 
 ## TTL-Based Bucket Cleanup
 
 Redis-backed user buckets use a TTL to prevent inactive bucket state from remaining indefinitely.
 The current implementation refreshes the bucket TTL after each request.
 This provides automatic cleanup for inactive users without requiring a separate cleanup process.
+The TTL is calculated from the configured bucket capacity and refill rate using:
+
+`max(1, ceil(capacity / refill_rate))`
+
+This ensures that the expiration duration is sufficient for the bucket to refill completely, with a minimum TTL of one second. The TTL is refreshed after each request.
 
 ## Trade-offs
 
 The backend abstraction introduces additional architectural complexity compared with directly storing buckets inside `RateLimiter`.
 Redis also introduces an external infrastructure dependency and operational considerations that do not exist in the in-memory implementation.
-The Redis backend additionally requires Redis-compatible server infrastructure and does not currently provide built-in connection management, health checks, or failure recovery.
+The Redis backend additionally requires Redis-compatible server infrastructure. It does not provide built-in connection management, automatic reconnection, or application-level failure recovery. The API handles connection failures and timeouts with HTTP `503` responses, while Docker Compose provides a Redis health check during service startup.
 These trade-offs are accepted because the abstraction provides a cleaner path toward shared external state and future distributed deployments.
 
 ## Future Evolution
@@ -941,9 +946,7 @@ These trade-offs are accepted because the abstraction provides a cleaner path to
 Future releases may introduce additional backend implementations or infrastructure capabilities.
 Potential areas include:
 - Additional storage backends.
-- Redis configuration management.
-- Health checks.
-- Connection and failure handling.
+- Redis connection management and automatic recovery.
 - Distributed deployment testing.
 - Automated deployment and image publishing.
 The Docker deployment introduced in **v0.8.0** provides the current containerized deployment foundation for the FastAPI application and Redis backend.
@@ -996,8 +999,8 @@ Package the FastAPI application into a Docker image and run the application toge
 
 - Introduces Docker as an additional development and deployment dependency.
 - Adds container configuration and networking concepts.
-- The current setup does not provide persistent Redis storage.
-- The current Compose configuration does not include service health checks.
+- The current setup does not configure persistent Redis storage.
+- Runtime Redis failure recovery and automatic application reconnection are not implemented.
 
 ---
 
@@ -1016,13 +1019,15 @@ Docker is treated as a **deployment layer** rather than part of the core rate-li
 ## Why This Decision?
 
 Docker provides a practical way to package and run the project's multi-service environment consistently.
-The v0.8.0 deployment provides:
+The v1.0.0 deployment provides:
 - A reproducible Python application environment.
 - Containerized FastAPI execution.
 - A dedicated Redis service.
 - Automatic service networking through Docker Compose.
 - Environment-based Redis host and port configuration.
 - A straightforward way to start and stop the complete application stack.
+- Redis health checks through Docker Compose.
+- The API service waits for Redis to become healthy before starting.
 Most importantly, the core `RateLimiter`, backend abstraction, and rate-limiting algorithm remain independent of Docker.
 The same package can therefore still be used directly from Python without requiring the Docker deployment layer.
 
@@ -1054,13 +1059,12 @@ Docker Compose manages the application and Redis services and provides the netwo
 Docker introduces additional configuration and tooling compared with running the Python application directly.
 The deployment also depends on Docker and Docker Compose being available on the host machine.
 The current configuration does not define a persistent Redis volume, so Redis state is not configured for persistence across removal and recreation of the Redis container.
-The current Compose configuration also does not define Redis health checks or automated recovery behavior.
+The current Compose configuration includes a Redis health check and waits for Redis to become healthy before starting the API service. However, this startup dependency does not provide automatic reconnection or application-level recovery if Redis becomes unavailable after startup.
 These limitations are intentional for the current milestone and can be addressed in future infrastructure-focused releases.
 
 ## Future Evolution
 
 Future releases may extend the deployment architecture with:
-- Redis health checks.
 - Persistent Redis storage.
 - Improved service startup and recovery handling.
 - Production-oriented container configuration.
@@ -1138,6 +1142,7 @@ The workflow contains three jobs:
 1. **Test:** Runs the automated test suite across Python 3.10, 3.11, 3.12, and 3.13, using a Redis 7 service.
 2. **Lint:** Runs Ruff linting and formatting checks.
 3. **Docker Build:** Builds the Docker image tagged `python-rate-limiter:ci`. This job depends on both the test and lint jobs and runs only after both succeed.
+The existing CI workflow is retained in **v1.0.0** to continuously verify the project's tests, code quality, and Docker buildability.
 
 ---
 
@@ -1165,7 +1170,7 @@ These trade-offs are acceptable because automated validation improves consistenc
 
 ## Current Scope
 
-The v0.9.0 implementation provides **Continuous Integration only**.
+Introduced in **v0.9.0** and retained in **v1.0.0**, the workflow provides **Continuous Integration only**.
 It does not currently include:
 - Automated application deployment.
 - Docker image publishing to a container registry.
@@ -1215,7 +1220,8 @@ The key design decisions documented in this file include:
 - Using TTL-based cleanup for inactive Redis buckets.
 - Using Docker and Docker Compose for containerized deployment.
 - Introducing automated Continuous Integration using GitHub Actions.
-With **v0.9.0**, the project has evolved from a single-process in-memory implementation into a backend-independent rate-limiting system with both in-memory and Redis-backed implementations, a containerized FastAPI and Redis deployment environment, and automated Continuous Integration through GitHub Actions.
+With **v1.0.0**, the project has evolved from a single-process in-memory implementation into a backend-independent rate-limiting system with both in-memory and Redis-backed implementations, a containerized FastAPI and Redis deployment environment, and automated Continuous Integration through GitHub Actions.
+The **v1.0.0** release also improves reliability through monotonic clock-based token refill, dynamically calculated Redis bucket expiration, expanded API error handling, and Docker Compose Redis health checks.
 The goal is not only to build a working rate limiter but also to document the engineering reasoning behind the decisions that transformed a simple algorithm into a progressively more maintainable and production-oriented software project.
 
 ---

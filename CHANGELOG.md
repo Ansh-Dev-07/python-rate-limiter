@@ -5,6 +5,33 @@ The project follows [Semantic Versioning](https://semver.org/) to manage release
 
 ---
 
+## [v1.0.0] - 2026-12-13
+
+### Changed
+
+- Replaced wall-clock time with monotonic time in the in-memory TokenBucket implementation.
+- Added injectable clock support for deterministic TokenBucket testing.
+- Updated Redis bucket expiration to use a TTL based on the configured capacity and refill rate.
+- Improved Docker Compose startup by adding Redis health checks and service readiness dependencies.
+- Updated Docker image configuration with package updates, explicit port configuration, and pip upgrade.
+
+### Fixed
+
+- Fixed premature Redis bucket expiration caused by the previous fixed 60-second TTL.
+- Added API validation to reject empty and whitespace-only user identifiers.
+- Added HTTP 503 responses for Redis connection failures and timeouts.
+
+### Verification
+
+- Added and verified 33 automated tests covering the core rate limiter, API, and Redis backend.
+- Verified TokenBucket concurrency and deterministic refill behavior.
+- Verified Redis integration, bucket expiration, and concurrent requests.
+- Verified API validation and Redis failure handling.
+- Verified Docker Compose deployment and Redis-backed rate limiting.
+- Verified Ruff linting and formatting.
+
+---
+
 ## [v0.9.0] - 2026-12-08
 
 ### Added

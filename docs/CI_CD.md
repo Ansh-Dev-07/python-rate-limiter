@@ -1,10 +1,21 @@
 # CI/CD Pipeline
 
+Current Documentation Version: **v1.0.0**
+
 ## Overview
 
 Starting with **v0.9.0**, the Python Rate Limiter project uses **GitHub Actions** to automate Continuous Integration (CI).
 The CI pipeline validates code quality, runs automated tests, and verifies that a Docker image can be built successfully. These checks help detect issues before changes are integrated into the main branch.
 The current implementation provides Continuous Integration only. Automated deployment and image publishing are not part of the pipeline.
+
+## v1.0.0 CI Verification
+
+The v1.0.0 release retains the existing GitHub Actions CI pipeline.
+The workflow continues to validate:
+- Automated tests across Python 3.10–3.13.
+- Code quality and formatting using Ruff.
+- Docker image build success.
+The release does not introduce automated deployment, container image publishing, or package publishing.
 
 ## Continuous Integration Workflow
 
@@ -69,6 +80,7 @@ The Docker Build job depends on both the Test and Lint jobs and runs only after 
 2. Builds the Docker image using the project's Dockerfile.
 3. Tags the image as: `python-rate-limiter:ci`
 The image is built as part of CI verification. It is not automatically pushed to a container registry.
+The Docker build validates the current Dockerfile and application packaging configuration without publishing the resulting image.
 
 ## Job Dependencies
 
@@ -103,7 +115,7 @@ The current pipeline focuses on validating changes rather than releasing or depl
 
 ## Current Scope and Limitations
 
-Introduced in **v0.9.0**, the current CI implementation provides:
+Introduced in **v0.9.0** and retained in **v1.0.0**, the current CI implementation provides:
 - Automated workflow execution through GitHub Actions.
 - Testing across Python 3.10–3.13.
 - Redis-backed test execution using a Redis 7 service.

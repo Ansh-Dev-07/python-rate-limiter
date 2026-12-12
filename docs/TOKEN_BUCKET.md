@@ -2,7 +2,7 @@
 
 This document explains the **Token Bucket algorithm**, which forms the core of the Python Rate Limiter project.
 Rather than focusing on the project architecture or implementation details, this document explains the algorithm itself—why it exists, how it works, and why it is widely used in networking and backend systems.
-Current Algorithm Version: **v0.7.0**
+Current Algorithm Version: **v1.0.0**
 
 ---
 
@@ -408,10 +408,10 @@ However, the project has not yet demonstrated a complete distributed deployment.
 
 ## Time Dependency
 
-The in-memory `TokenBucket` implementation uses Python's `time.time()` to calculate elapsed time.
-If the system clock changes unexpectedly, elapsed-time calculations may be affected.
-The Redis backend uses Redis `TIME` for Redis-backed bucket calculations instead of relying on the application server's local clock.
-A future improvement to the in-memory implementation could use a monotonic clock such as `time.monotonic()` for elapsed-time measurement, since monotonic clocks are not affected by system clock adjustments.
+Accurate elapsed-time measurement is essential for correct token refill calculations.
+The in-memory `TokenBucket` implementation uses Python's `time.monotonic()` to measure elapsed time. Unlike `time.time()`, a monotonic clock is not affected by system clock adjustments, making it suitable for measuring time intervals.
+The Redis backend uses Redis `TIME` inside its Lua script to calculate elapsed time for Redis-backed buckets.
+Using separate clocks for the in-memory and Redis implementations ensures that each backend performs its refill calculations using an appropriate time source.
 
 ---
 
@@ -419,10 +419,11 @@ A future improvement to the in-memory implementation could use a monotonic clock
 
 The current implementation intentionally focuses on the Token Bucket algorithm while allowing its surrounding infrastructure to evolve independently.
 The project currently supports:
-- In-memory bucket state.
-- Redis-backed bucket state.
-- Thread-safe in-memory processing.
-- Lazy token refill.
+- In-memory bucket state with thread-safe request processing.
+- Redis-backed bucket state with atomic Lua script execution.
+- Lazy token refill with monotonic time-based calculations in the in-memory implementation.
+- Deterministic TokenBucket testing through an injectable clock.
+- Automated testing, linting, and Docker build verification through GitHub Actions.
 Future releases may extend the surrounding system with:
 - Automated deployment and image publishing.
 - Performance benchmarking.
@@ -643,7 +644,7 @@ Throughout this document, we explored:
 - Common real-world applications.
 This project builds upon these concepts by implementing the Token Bucket algorithm as a reusable, thread-safe Python package.
 Rather than implementing every possible feature at once, the project evolves incrementally through versioned releases. Each release introduces a single software engineering milestone while preserving the core principles of the Token Bucket algorithm.
-With FastAPI providing an HTTP integration in **v0.6.0**, backend abstraction and Redis support introduced in **v0.7.0**, Docker deployment added in **v0.8.0**, and automated Continuous Integration introduced in **v0.9.0**, the surrounding architecture can continue evolving through automated deployment and other infrastructure improvements while the underlying Token Bucket algorithm remains unchanged.
+With FastAPI providing an HTTP integration in **v0.6.0**, backend abstraction and Redis support introduced in **v0.7.0**, Docker deployment added in **v0.8.0**, automated Continuous Integration introduced in **v0.9.0**, and time-measurement and reliability improvements added in **v1.0.0**, the surrounding architecture can continue evolving while the underlying Token Bucket algorithm remains stable.
 This demonstrates an important software engineering principle:
 > **A well-designed core algorithm should remain stable while the surrounding architecture continues to evolve.**
 The Token Bucket algorithm therefore serves not only as the foundation of this project, but also as an excellent example of how a simple algorithm can evolve into a production-focused backend component through thoughtful engineering and incremental design.

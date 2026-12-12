@@ -1,5 +1,5 @@
-services:
 
+services:
   api:
     build: .
     container_name: rate-limiter
@@ -9,8 +9,14 @@ services:
       REDIS_HOST: rate-limiter-redis
       REDIS_PORT: 6379
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   redis:
     image: redis:7
     container_name: rate-limiter-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

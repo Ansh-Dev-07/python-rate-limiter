@@ -4,7 +4,7 @@
 
 A production-oriented **Token Bucket Rate Limiter** implemented in Python, built incrementally from a simple in-memory algorithm into a reusable, well-tested package with a FastAPI HTTP interface, Redis backend, Docker-based deployment, and automated CI pipeline using GitHub Actions. This project documents the engineering journey of designing, testing, packaging, and improving a backend component through modern software engineering practices.
 
-**Current Version:** v0.9.0
+**Current Version:** v1.0.0
 
 ---
 
@@ -53,20 +53,32 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * ✅ Automated testing across Python 3.10–3.13
 * ✅ Ruff linting and formatting checks
 * ✅ Automated Docker image build verification
+* ✅ Monotonic-clock-based token refill for in-memory rate limiting
+* ✅ Injectable clock for deterministic testing
+* ✅ Dynamic Redis bucket TTL based on full refill duration
+* ✅ API validation for empty and whitespace-only user identifiers
+* ✅ HTTP 503 responses for Redis connection errors and timeouts
+* ✅ Docker Compose Redis health check and API startup dependency
 
 ### Current Scope
 
 * In-memory and Redis-backed storage
 * Pluggable rate limiter backend architecture
 * Thread-safe in-memory rate limiting
-* Atomic Redis-backed request processing
-* Redis TTL-based cleanup of inactive buckets
+* Atomic Redis-backed request processing using Lua
+* Monotonic-clock-based token refill in the in-memory backend
+* Redis server-side time for refill calculations
+* Dynamic Redis TTL-based cleanup of inactive buckets
+* Deterministic token bucket testing through an injectable clock
 * Automated unit, API, and Redis integration tests
-* Modular Python package structure
-* FastAPI-based HTTP API
+* FastAPI-based HTTP API with user identifier validation
+* HTTP 429 responses for rate-limited requests
+* HTTP 422 responses for invalid request data
+* HTTP 503 responses for Redis connection errors and timeouts
 * Shared external rate-limit state through Redis
+* Docker Compose deployment with Redis health checks
 * Automated CI pipeline triggered by pushes and pull requests targeting `main`
-* Python compatibility testing across multiple versions
+* Python compatibility testing across Python 3.10–3.13
 * Automated code quality checks using Ruff
 * Docker image build verification through GitHub Actions
 
@@ -145,10 +157,15 @@ ratelimiter:user:<user>
 └── last_refill_time
 ```
 
-The Redis backend performs the token refill, request decision, state update, and TTL refresh inside a Lua script.
-Redis server-side time is used for refill calculations, and inactive buckets are automatically removed through Redis key expiration.
+The Redis backend performs the token refill, request decision, state update, and TTL refresh inside an atomic Lua script.
+Redis server-side time is used for refill calculations. The bucket TTL is calculated dynamically using the bucket capacity and refill rate:
+
+`max(1, ceil(capacity / refill_rate))`
+
+This ensures that a bucket remains available long enough to refill completely before Redis expires it. Inactive buckets are automatically removed through Redis key expiration.
+For the in-memory backend, token refill uses Python's monotonic clock. An injectable clock also allows deterministic testing without relying on real-time delays.
 For a detailed explanation of the Redis architecture, data model, Lua script, server-side time, TTL behavior, and testing, see: `docs/REDIS_BACKEND.md`
-In **v0.8.0**, the FastAPI deployment can be configured to use this Redis backend through environment-based Redis connection settings when running with Docker Compose.
+The Docker Compose deployment configures the FastAPI application to use the Redis backend through environment-based Redis connection settings. The API service waits for Redis to become healthy before starting.
 
 ---
 
@@ -204,7 +221,9 @@ Request body:
 The endpoint passes the user identifier to the underlying `RateLimiter`.
 If a token is available, the request is allowed.
 If the user's bucket has no available tokens, the API responds with HTTP `429 Too Many Requests`.
-The FastAPI layer is intentionally kept separate from the core rate-limiting implementation. The API handles HTTP concerns while `RateLimiter` delegates rate-limit processing to the configured backend. The containerized v0.8.0 deployment configures the Redis backend for external rate-limit state.
+The FastAPI layer is intentionally kept separate from the core rate-limiting implementation. The API handles HTTP concerns while `RateLimiter` delegates rate-limit processing to the configured backend. The **v1.0.0** deployment uses Redis for external rate-limit state and includes Redis startup health checks through Docker Compose.
+The API validates user identifiers and rejects empty or whitespace-only values with HTTP `422 Unprocessable Entity`.
+If Redis is unavailable or a connection timeout occurs, the API responds with HTTP `503 Service Unavailable` rather than exposing an unhandled server error.
 
 ---
 
@@ -216,11 +235,11 @@ Execute all automated tests using:
 python -m unittest discover
 ```
 
-The current test suite contains **23 automated tests** covering the core rate limiter, FastAPI API, and Redis backend.
+The current test suite contains **33 automated tests** covering the core rate limiter, FastAPI API, and Redis backend.
 Expected result:
 
 ```text
-Ran 23 tests in XX.XXXs
+Ran 33 tests in XX.XXXs
 
 OK
 ```
@@ -256,6 +275,8 @@ The Docker deployment runs:
 * FastAPI application
 * Redis 7
 The two services communicate through the Docker Compose network, and the FastAPI application uses the Redis backend.
+The Redis service includes a health check using `redis-cli ping`. Docker Compose waits for Redis to become healthy before starting the FastAPI service.
+This ensures startup ordering, but does not provide automatic Redis reconnection or application-level recovery if Redis becomes unavailable after startup.
 
 ### Start the Application
 
@@ -395,13 +416,11 @@ python-rate-limiter/
 
 ## Current Limitations
 
-The project now supports in-memory and Redis-backed rate limiting, FastAPI integration, Docker-based deployment, and automated Continuous Integration.
-Several operational and production infrastructure capabilities remain outside the current scope.
-The following capabilities are **not** included in **v0.9.0**:
+The project supports in-memory and Redis-backed rate limiting, FastAPI integration, Docker-based deployment, and automated Continuous Integration.
+The following capabilities are not included in **v1.0.0**:
 * No automatic cleanup of inactive in-memory buckets
-* No Redis connection health checks
 * No automatic Redis reconnection
-* No Redis failure recovery
+* No application-level Redis failure recovery or fallback
 * No dedicated Redis configuration management
 * No authentication or TLS configuration layer for Redis
 * No demonstrated multi-server deployment
@@ -410,8 +429,8 @@ The following capabilities are **not** included in **v0.9.0**:
 * No automated application deployment
 * No automated Continuous Delivery (CD)
 * Container images are not published to a registry
-* Not yet published to PyPI
-These capabilities may be addressed in future releases as the project evolves.
+* Package is not yet published to PyPI
+These capabilities may be considered for future releases as the project evolves.
 
 
 ---
@@ -431,7 +450,7 @@ The project continues to evolve through incremental releases.
 | v0.7.0  | Redis Backend & Backend Abstraction     | ✅ Completed |
 | v0.8.0  | Docker                                  | ✅ Completed |
 | v0.9.0  | Continuous Integration (GitHub Actions) | ✅ Completed |
-| v1.0.0  | Production Ready                        | 🎯 Goal      |
+| v1.0.0  | Stability & Reliability Improvements    | ✅ Completed |
 
 ---
 

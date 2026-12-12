@@ -1,6 +1,11 @@
-.venv/
 .git/
+.github/
+.venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .env
-python_rate_limiter.egg-info/
+.vscode/
+.DS_Store
+Thumbs.db

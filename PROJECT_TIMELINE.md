@@ -2,24 +2,24 @@
 
 This document outlines the development roadmap for the **Python Rate Limiter** project.
 
-The goal of this project is to build a production-ready rate limiter incrementally while learning backend engineering, software architecture, concurrency, testing, packaging, deployment, and distributed systems.
+The goal of this project is to build a production-oriented rate limiter incrementally while learning backend engineering, software architecture, concurrency, testing, packaging, deployment, and distributed systems.
 
 ---
 
 # Project Roadmap
 
-| Version    | Milestone                     | Status    |
-|------------|-------------------------------|-----------|
-| ✅ v0.1.0 | Core Token Bucket Algorithm   | Completed |
-| ✅ v0.2.0 | Multi-User Rate Limiter       | Completed |
-| ✅ v0.3.0 | Thread-Safe Rate Limiter      | Completed |
-| ✅ v0.4.0 | Testing & Quality             | Completed |
-| ✅ v0.5.0 | Packaging & Project Structure | Completed |
-| ✅ v0.6.0 | FastAPI Integration           | Completed |
-| ✅ v0.7.0 | Redis Backend                 | Completed |
-| ✅ v0.8.0 | Docker                        | Completed |
-| ✅ v0.9.0 | Continuous Integration        | Completed |
-| 🎯 v1.0.0 | Production-Ready Release      | Goal      |
+| Version    | Milestone                            | Status    |
+|------------|--------------------------------------|-----------|
+| ✅ v0.1.0 | Core Token Bucket Algorithm          | Completed |
+| ✅ v0.2.0 | Multi-User Rate Limiter              | Completed |
+| ✅ v0.3.0 | Thread-Safe Rate Limiter             | Completed |
+| ✅ v0.4.0 | Testing & Quality                    | Completed |
+| ✅ v0.5.0 | Packaging & Project Structure        | Completed |
+| ✅ v0.6.0 | FastAPI Integration                  | Completed |
+| ✅ v0.7.0 | Redis Backend                        | Completed |
+| ✅ v0.8.0 | Docker                               | Completed |
+| ✅ v0.9.0 | Continuous Integration               | Completed |
+| ✅ v1.0.0 | Stability & Reliability Improvements | Completed |
 
 ---
 
@@ -282,17 +282,36 @@ This milestone implements Continuous Integration only. Automated deployment, con
 
 ---
 
-## 🎯 v1.0.0 — Production-Ready Release
+## ✅ v1.0.0 — Stability & Reliability Improvements
 
 ### Objectives
-- Final code cleanup.
-- Performance optimization.
-- Complete documentation.
-- Stable public release.
+- Improve time measurement reliability in the in-memory TokenBucket.
+- Fix Redis bucket expiration behavior.
+- Strengthen API input validation and error handling.
+- Improve Docker image configuration and service startup reliability.
+- Expand automated test coverage.
+- Complete and verify project documentation for the stable release.
 
-### Expected Outcome
+### Features Implemented
+- Replaced wall-clock time with monotonic time in the in-memory TokenBucket.
+- Added injectable clock support for deterministic testing.
+- Replaced the fixed Redis bucket TTL with a dynamically calculated TTL based on capacity and refill rate.
+- Added validation for empty and whitespace-only user identifiers.
+- Added HTTP 503 responses for Redis connection errors and timeouts.
+- Added Redis health checks and service readiness dependencies in Docker Compose.
+- Updated Docker image configuration and `.dockerignore`.
+- Maintained automated CI checks across Python 3.10–3.13, Ruff, and Docker image builds.
 
-A well-tested, maintainable, deployment-oriented, and production-focused Python Rate Limiter demonstrating the complete engineering journey from a simple algorithm to a deployable backend component.
+### Verification
+- Verified all 33 automated tests.
+- Verified deterministic token refill and concurrent access.
+- Verified Redis integration, TTL behavior, and concurrent requests.
+- Verified API validation and Redis failure handling.
+- Verified Docker Compose deployment and Redis-backed rate limiting.
+- Verified Ruff linting and formatting.
+
+### Outcome
+The **v1.0.0** release improves the reliability, testing, and deployment configuration of the Python Rate Limiter. It establishes a stable project milestone with documented implementation decisions, automated verification, and a maintained CI pipeline.
 
 ---
 

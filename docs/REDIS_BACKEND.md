@@ -3,7 +3,9 @@
 ## Overview
 
 Version `v0.7.0` introduces Redis as an alternative storage backend for the rate limiter.
-Current Documentation Version: `v0.9.0`
+
+Current Documentation Version: **v1.0.0**
+
 The earlier versions of the project stored user buckets inside a Python dictionary:
 
 ```text
@@ -404,25 +406,16 @@ The resulting timestamp is used to calculate how much time has passed since the 
 ## Why Use Redis Time?
 
 The bucket state is stored and updated in Redis.
-
 Using Redis's own clock keeps the time calculation inside the same system that performs the state update.
-
-The Redis backend therefore does not depend on the application server's local `time.time()` value for its refill calculation.
-
-This is different from the in-memory `TokenBucket`, which continues to use Python's:
-
-```python
-time.time()
-```
-
-The two backends therefore use different clocks appropriate to their storage models:
+The Redis backend therefore does not depend on the application server's local clock for its refill calculation.
+The two backends use different time sources appropriate to their implementations:
 
 ```text
 InMemoryBackend
       ↓
 TokenBucket
       ↓
-Python time.time()
+Python time.monotonic()
 
 RedisBackend
       ↓
@@ -430,6 +423,9 @@ Lua Script
       ↓
 Redis TIME
 ```
+
+The in-memory implementation uses `time.monotonic()` to measure elapsed time reliably. It also supports an injectable clock for deterministic testing.
+The Redis implementation obtains time directly from Redis using `redis.call("TIME")`.
 
 ---
 
@@ -470,11 +466,15 @@ Otherwise, the request is rejected.
 
 Redis introduces another useful feature: key expiration.
 
-The backend defines:
+In v1.0.0, the backend calculates the bucket TTL dynamically from the configured capacity and refill rate:
 
 ```python
-BUCKET_TTL = 60
+self.bucket_ttl = max(1, math.ceil(capacity / refill_rate))
 ```
+
+This calculation ensures that an inactive bucket remains available long enough for its tokens to refill completely before Redis expires its state.
+
+The TTL is rounded up to the next whole second, with a minimum value of one second.
 
 After processing a request, the Lua script executes:
 
@@ -482,7 +482,7 @@ After processing a request, the Lua script executes:
 redis.call("EXPIRE", KEYS[1], bucket_ttl)
 ```
 
-This gives the bucket a limited lifetime.
+The expiration time is refreshed whenever the bucket is accessed. This means Redis removes inactive bucket state after the configured inactivity period.
 
 ## Active User
 
@@ -591,24 +591,27 @@ The Redis backend currently provides:
 * Token Bucket refill logic
 * Atomic request processing through Lua
 * Redis server-side time
-* Redis key expiration
+* Dynamically calculated bucket TTL
+* Automatic expiration of inactive Redis buckets
 * Shared external bucket state
 * Backend abstraction through `RateLimiterBackend`
 * Injected Redis client
 * Automated Redis integration tests
 
-The current implementation does **not** yet provide:
-* Redis connection health checks
+The current implementation does not yet provide:
+
 * Automatic Redis reconnection
-* Redis failure recovery
+* Application-level Redis failure recovery
 * Authentication configuration
 * TLS configuration
 * Redis persistence configuration
 * Automatic switching between Redis and in-memory backends
 * A demonstrated multi-server deployment
-The `v0.7.0` Redis backend remains a storage architecture, while `v0.8.0` adds Docker-based deployment of the FastAPI application and Redis service.
-The current Docker deployment does not provide persistent Redis storage, health checks, automatic recovery, or a demonstrated multi-server production deployment.
-Starting with **v0.9.0**, the project also includes a GitHub Actions CI workflow that runs Redis backend integration tests using a Redis 7 service. The workflow executes the complete test suite across Python 3.10, 3.11, 3.12, and 3.13.
+
+Docker Compose provides a Redis health check and waits for Redis to become healthy before starting the API service.
+At the API layer, Redis connection failures and timeouts are translated into HTTP 503 responses. This provides basic failure handling, but does not implement automatic reconnection or recovery.
+The `v0.7.0` Redis backend introduced shared external bucket storage, while `v0.8.0` added Docker-based deployment of the FastAPI application and Redis service.
+Starting with `v0.9.0`, the project also includes a GitHub Actions CI workflow that runs Redis backend integration tests using a Redis 7 service. The workflow executes the complete test suite across Python 3.10, 3.11, 3.12, and 3.13.
 
 ---
 
@@ -620,7 +623,7 @@ Redis-specific behavior is tested in:
 tests/test_redis_backend.py
 ```
 
-The test suite currently contains 8 Redis backend tests.
+The Redis backend test suite covers bucket creation, capacity exhaustion, token refill, independent users, invalid configuration, concurrent requests, bucket expiration, and TTL calculation.
 
 ### New User Request
 
@@ -653,6 +656,10 @@ Uses multiple threads to verify that concurrent requests are processed safely an
 ### Bucket Expiration
 
 Verifies that an inactive Redis bucket expires after its configured TTL.
+
+### Bucket TTL Calculation
+
+Verifies that the bucket TTL is calculated from the configured capacity and refill rate, ensuring sufficient time for complete token refill before expiration.
 
 ---
 
@@ -733,6 +740,8 @@ Externally shared state
 
 This creates the foundation for further infrastructure and deployment improvements in later versions.
 
+In `v1.0.0`, the Redis backend also receives a reliability improvement: bucket expiration is calculated dynamically from capacity and refill rate instead of relying on a fixed 60-second TTL.
+
 The `v0.8.0` deployment layer builds on this Redis architecture:
 
 ```text
@@ -768,17 +777,20 @@ GitHub Actions
 
 This CI workflow validates the project independently of its runtime architecture. It does not perform automated deployment or Docker image publishing.
 
+The `v1.0.0` release improves the reliability of the existing Redis implementation through dynamically calculated bucket expiration, API-level handling of Redis connection failures, and improved automated verification.
+
 ---
 
 # 13. Future Evolution
 
-The Redis backend provides the foundation for further infrastructure improvements.
 Potential future work includes:
-* Redis connection management
-* Health checks
-* Failure handling and recovery
-* Configuration management
+* Dedicated Redis connection management
+* Application-level health monitoring
+* Automatic Redis reconnection
+* Advanced failure recovery mechanisms
+* Redis authentication and TLS configuration
 * Redis persistence configuration
+* Automatic switching between Redis and in-memory backends
 * Multi-instance application deployment
 * Automated deployment and image publishing
 * Production deployment

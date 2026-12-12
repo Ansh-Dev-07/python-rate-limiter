@@ -96,10 +96,18 @@ class TestRedisBackend(unittest.TestCase):
 
     def test_bucket_expiration(self):
         expiration_backend = RedisBackend(capacity=2, refill_rate=1, client=self.client)
-        expiration_backend.BUCKET_TTL = 2
+        expiration_backend.bucket_ttl = 2
         expiration_limiter = RateLimiter(backend=expiration_backend)
         allowed = expiration_limiter.allow_request("Ansh")
         self.assertTrue(allowed)
         self.assertTrue(self.client.exists("ratelimiter:user:Ansh"))
         time.sleep(2.1)
         self.assertFalse(self.client.exists("ratelimiter:user:Ansh"))
+
+    def test_bucket_ttl_matches_refill_time(self):
+        backend = RedisBackend(
+            capacity=100,
+            refill_rate=0.1,
+            client=self.client,
+        )
+        self.assertEqual(backend.bucket_ttl, 1000)

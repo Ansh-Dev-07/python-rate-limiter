@@ -3,13 +3,13 @@
 This document explains the architecture of the **Python Rate Limiter** project.
 Unlike the README, which provides a high-level overview, this document focuses on the internal software architecture, package organization, component responsibilities, and request flow.
 The architecture evolves with each project release and is intentionally designed to demonstrate software engineering principles such as modularity, separation of concerns, maintainability, and scalability.
-Current Architecture Version: **v0.9.0**
+Current Architecture Version: **v1.0.0**
 
 ---
 
 # High-Level Architecture
 
-At **v0.9.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment.
+At **v1.0.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment. The release also includes improvements to time measurement, Redis bucket expiration, API validation, and error handling.
 The `RateLimiter` acts as the main public interface and delegates rate-limiting operations to a backend implementing the `RateLimiterBackend` interface.
 
 ```text
@@ -60,13 +60,14 @@ The FastAPI layer remains separate from the core rate-limiting package. The rate
 The v0.7.0 backend abstraction allows storage implementations to evolve independently from the public RateLimiter interface.
 In **v0.8.0**, Docker is introduced as a deployment layer around the existing application architecture. The containerized deployment runs the FastAPI application and Redis as separate services connected through Docker Compose networking.
 In **v0.9.0**, GitHub Actions is introduced to automatically validate changes through testing, linting, formatting checks, and Docker image build verification. This CI pipeline operates independently of the application's runtime architecture.
+In **v1.0.0**, the in-memory TokenBucket implementation adopts monotonic time for elapsed-time calculations and supports an injectable clock for deterministic testing. Redis bucket expiration is calculated from the configured capacity and refill rate instead of using a fixed TTL. The API also validates user identifiers and returns HTTP 503 when Redis connection or timeout errors prevent rate-limit processing. Docker Compose now waits for Redis to become healthy before starting the API service.
 
 ---
 
-# Package Structure 
+# Package Structure
 
 Beginning with **v0.5.0**, the project adopts a modular package structure instead of keeping all implementation inside a single Python file.
-In **v0.6.0**, a separate `api/` directory was added to contain the FastAPI integration layer. 
+In **v0.6.0**, a separate `api/` directory was added to contain the FastAPI integration layer.
 In **v0.7.0**, the `ratelimiter/backends/` package was introduced to provide a backend abstraction and separate in-memory and Redis storage implementations.
 
 The repository is organized into separate directories, each with a clear responsibility.
@@ -104,6 +105,7 @@ python-rate-limiter/
 │   ├── TOKEN_BUCKET.md
 │   ├── DESIGN_DECISIONS.md
 │   ├── TESTING.md
+│   ├── CI_CD.md
 │   ├── REDIS_BACKEND.md
 │   └── DOCKER.md
 │
@@ -443,10 +445,10 @@ The script:
 • Updates the bucket state.
 • Refreshes the bucket TTL.
 
+The bucket TTL is calculated from the configured capacity and refill rate. This ensures that an inactive bucket remains available long enough for its tokens to refill completely before Redis expires its state.
+The TTL is rounded up to the next whole second, with a minimum value of one second. This replaces the previous fixed 60-second expiration period.
 The complete operation is executed as one Redis script invocation, providing atomic state processing at the Redis level.
-
 RedisBackend receives an existing Redis client through dependency injection. It does not create or manage the Redis connection itself.
-
 For detailed Redis-specific architecture and implementation behavior, see docs/REDIS_BACKEND.md.
 
 ---
@@ -464,6 +466,8 @@ It is responsible for:
 - Refilling tokens based on elapsed time.
 - Allowing or rejecting requests.
 - Ensuring thread-safe access to token state.
+- Using a monotonic clock to measure elapsed time.
+- Supporting an injectable clock for deterministic testing.
 
 The Redis backend does not create Python `TokenBucket` instances. Instead, it performs equivalent bucket state transitions inside its Redis Lua script.
 
@@ -593,7 +597,8 @@ with a request body:
 ### Step 2 — Validate Request
 
 FastAPI validates the incoming request using the request model defined by the API layer.
-The request must contain the required user information before the request reaches the rate-limiting core.
+The request must contain the required user identifier. The API strips leading and trailing whitespace and rejects identifiers that are empty or contain only whitespace.
+Invalid request bodies are rejected with HTTP 422 before reaching the rate-limiting core.
 
 ---
 
@@ -628,7 +633,7 @@ For `RedisBackend`, the Lua script performs the refill, request decision, state 
 ### Step 6 — Refill Tokens
 
 The configured backend performs the token refill calculation.
-For `InMemoryBackend`, `TokenBucket` calculates elapsed time using Python's time source.
+For `InMemoryBackend`, `TokenBucket` uses Python's `time.monotonic()` to calculate elapsed time. The clock can also be injected, allowing deterministic testing without relying on real-time delays.
 For `RedisBackend`, the Lua script obtains the current time from Redis and calculates the refill inside Redis.
 Both implementations use lazy refill: tokens are replenished when the bucket is accessed rather than continuously in the background.
 
@@ -646,14 +651,11 @@ The backend returns the resulting boolean decision to `RateLimiter`.
 ### Step 8 — Convert Result to HTTP Response
 
 The FastAPI layer converts the rate-limiter decision into an HTTP response.
-A successful request returns a successful HTTP response containing the request result.
-A rate-limited request returns:
-
-```text
-HTTP 429 Too Many Requests
-```
-
-The HTTP layer therefore translates the core package's result into an API-level response without changing the underlying rate-limiting behavior.
+- HTTP 200: The request is allowed.
+- HTTP 429: The request is rejected because the rate limit has been exhausted.
+- HTTP 422: The request body or user identifier is invalid.
+- HTTP 503: Redis connection or timeout errors prevent the rate limiter from processing the request.
+The API layer therefore translates the core package's result and infrastructure errors into appropriate HTTP responses without changing the underlying rate-limiting behavior.
 
 ---
 
@@ -920,7 +922,7 @@ The in-memory implementation guarantees thread safety within a **single Python p
 Multiple API workers or application instances using the in-memory backend would maintain separate rate-limiter state.
 The Redis backend stores bucket state externally and performs request processing atomically through a Redis Lua script. This provides a foundation for sharing rate-limit state across multiple application instances.
 However, the project has not yet demonstrated a multi-server deployment or full distributed deployment architecture.
-The current architecture also does not include Redis health checks, automatic reconnection, failure recovery, authentication/TLS configuration, or dedicated Redis configuration management.
+Docker Compose includes a Redis health check and configures the API service to wait until Redis becomes healthy before starting. However, the application does not implement automatic Redis reconnection or recovery mechanisms. Authentication/TLS configuration and dedicated Redis configuration management are also outside the current scope.
 
 ---
 
@@ -1102,18 +1104,20 @@ The current implementation provides Continuous Integration (CI) only. It does no
 
 ---
 
-## v1.0.0 — Production Ready
+## ✅ v1.0.0 — Stability and Reliability Improvements
 
-The final release aims to combine all previous milestones into a maintainable, reusable, and production-focused Python package.
-Expected characteristics include:
-- Modular architecture
-- Automated testing
-- Thread-safe implementation
-- Redis-backed storage
-- FastAPI integration
-- Docker support
-- Automated Continuous Integration using GitHub Actions
-- Comprehensive documentation
+Version **v1.0.0** establishes the first stable release of the project by improving the reliability of the existing implementation without introducing a new rate-limiting algorithm.
+The release includes:
+- Monotonic time measurement in the in-memory TokenBucket implementation.
+- Injectable clock support for deterministic testing.
+- Redis bucket TTL calculated from capacity and refill rate.
+- Improved API validation for empty and whitespace-only user identifiers.
+- HTTP 503 responses for Redis connection failures and timeouts.
+- Redis health checks and service readiness dependencies in Docker Compose.
+- Updated Docker image configuration.
+- Expanded automated tests and verification.
+The release preserves the existing public RateLimiter interface, backend abstraction, and Token Bucket algorithm.
+Version **v1.0.0** focuses on making the existing implementation more reliable and maintainable. It does not claim to provide a fully distributed production deployment, automated deployment pipeline, or complete infrastructure recovery mechanisms.
 
 ---
 
@@ -1217,7 +1221,7 @@ v0.6.0 → FastAPI Integration
 v0.7.0 → Backend Abstraction + Redis Backend
 v0.8.0 → Docker
 v0.9.0 → Continuous Integration (GitHub Actions)
-v1.0.0 → Production Ready
+v1.0.0 → Stability and Reliability Improvements
 ```
 
 Rather than implementing every feature from the beginning, the project evolves through small, well-defined engineering milestones.

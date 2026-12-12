@@ -1,7 +1,7 @@
 # Docker Deployment
 
 This document explains how Docker is used to containerize and run the Python Rate Limiter project with its FastAPI and Redis components.
-Current Deployment Version: **v0.8.0**
+Current Deployment Version: **v1.0.0**
 
 ---
 
@@ -43,7 +43,7 @@ The containerized architecture is:
 
 ## Why Docker?
 
-Before v0.8.0, the application could be run directly in a local Python environment.
+Before **v0.8.0**, the application could be run directly in a local Python environment.
 Docker adds a reproducible runtime environment around the existing application.
 The v0.8.0 milestone focuses on:
 * Containerizing the FastAPI application.
@@ -72,6 +72,20 @@ Docker is responsible for packaging and running the application and its Redis de
 
 ---
 
+## v1.0.0 Docker Improvements
+
+The v1.0.0 release improves the existing Docker configuration without changing the overall container architecture.
+The improvements include:
+* Applying available Debian package updates during image construction.
+* Upgrading pip before installing the project.
+* Explicitly exposing container port `8000`.
+* Improving the `.dockerignore` configuration.
+* Adding a Redis health check to Docker Compose.
+* Configuring the API service to wait until Redis becomes healthy before starting.
+These changes improve the container build configuration and service startup behavior while preserving the existing FastAPI and Redis architecture.
+
+---
+
 # Dockerfile
 
 The project includes a `Dockerfile` at the repository root.
@@ -80,13 +94,20 @@ The current Dockerfile:
 ```dockerfile
 FROM python:3.12-slim
 
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY . .
 
-RUN pip install .
+RUN python -m pip install --no-cache-dir --upgrade pip \
+    && python -m pip install --no-cache-dir .
 
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0"]
+EXPOSE 8000
+
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 ## Dockerfile Breakdown
@@ -123,25 +144,31 @@ Files excluded by `.dockerignore` are not included in the Docker build context.
 
 ---
 
-### Install the Package
+### Upgrade pip and Install the Package
 
-```dockerfile
-RUN pip install .
-```
-
+The Dockerfile upgrades pip before installing the project.
 The project is installed using the packaging configuration defined in `pyproject.toml`.
-This means the Docker image uses the same Python package structure as the local project.
+The `--no-cache-dir` option prevents pip from retaining its download cache in the image.
 
 ---
 
 ### Start FastAPI
 
 ```dockerfile
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0"]
+EXPOSE 8000
+
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 The container starts the FastAPI application using Uvicorn.
 The application listens on all container interfaces so that Docker can expose the service to the host machine.
+
+---
+
+### System Package Updates
+
+The Dockerfile updates the available Debian packages during image construction using `apt-get update` and `apt-get upgrade`.
+This helps incorporate available package updates into the resulting image.
 
 ---
 
@@ -151,12 +178,17 @@ The project includes a `.dockerignore` file to prevent unnecessary local files f
 Current exclusions include:
 
 ```text
-.venv/
 .git/
+.github/
+.venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .env
-python_rate_limiter.egg-info/
+.vscode/
+.DS_Store
+Thumbs.db
 ```
 
 This prevents development environments, Git metadata, Python cache files, environment files, and generated package metadata from being copied into the Docker build context.
@@ -177,6 +209,9 @@ redis
 The `api` service builds the FastAPI application from the project's `Dockerfile`.
 The `redis` service uses the Redis 7 image.
 The services communicate through the Docker Compose network.
+In `v1.0.0`, the Compose configuration also includes a Redis health check.
+The API service uses `depends_on` with the `service_healthy` condition. This ensures that Docker Compose waits for Redis to pass its health check before starting the API service.
+This improves startup ordering but does not provide automatic Redis reconnection or application-level failure recovery.
 
 ---
 
@@ -218,6 +253,23 @@ last_refill_time
 
 for individual user buckets.
 The rate-limit processing itself remains implemented by the Redis Lua script introduced in v0.7.0.
+
+---
+
+## Redis Health Check
+
+The Redis service uses the following health check:
+
+```yaml
+healthcheck:
+  test: ["CMD", "redis-cli", "ping"]
+  interval: 5s
+  timeout: 3s
+  retries: 5
+```
+
+Docker executes `redis-cli ping` inside the Redis container to check whether the Redis service is responding.
+The API service depends on Redis becoming healthy before startup. This prevents the API container from starting before Redis has passed its configured health check.
 
 ---
 
@@ -296,14 +348,15 @@ Run:
 docker compose up -d
 ```
 
-This starts the FastAPI and Redis containers in the background.
+This builds the application image when necessary and starts the FastAPI and Redis containers in the background.
+Docker Compose waits for the Redis health check to succeed before starting the API service.
 Check the running services with:
 
 ```bash
 docker compose ps
 ```
 
-Both services should be running.
+The API service should be running, and the Redis service should report a healthy status.
 
 ---
 
@@ -351,7 +404,7 @@ POST /allow
 
 For example:
 
-```json
+```powershell
 Invoke-RestMethod `
     -Uri http://localhost:8000/allow `
     -Method Post `
@@ -475,13 +528,16 @@ Docker image build verification is part of Continuous Integration, not Continuou
 
 # Current Scope
 
-The v0.8.0 Docker implementation provides:
+The `v1.0.0` Docker implementation provides:
 * Containerized FastAPI application.
 * Containerized Redis service.
 * Docker Compose orchestration.
 * Container networking between FastAPI and Redis.
 * Environment-based Redis connection configuration.
 * Redis-backed rate limiting through `RedisBackend`.
+* Redis health checks.
+* API startup dependency on Redis health.
+* Updated Docker image configuration.
 * Repeatable local containerized deployment.
 The existing rate-limiting architecture remains unchanged.
 Docker operates around the application and backend infrastructure rather than replacing the underlying Token Bucket implementation.
@@ -492,14 +548,14 @@ Docker operates around the application and backend infrastructure rather than re
 
 The current Docker implementation does not include:
 * Redis persistent volumes.
-* Redis health checks.
 * Automatic Redis reconnection.
-* Redis failure recovery.
+* Application-level Redis failure recovery.
 * Authentication/TLS configuration management.
 * Kubernetes deployment.
 * Production orchestration.
 * Automated deployment.
 * Container image publishing.
+Docker Compose health checks improve service startup behavior but do not implement application-level monitoring or automatic recovery.
 These capabilities may be considered in future releases.
 
 ---
@@ -507,11 +563,12 @@ These capabilities may be considered in future releases.
 # Future Improvements
 
 Future infrastructure milestones may extend the Docker deployment with:
+* Dedicated application-level health monitoring.
+* Automatic Redis reconnection and failure recovery.
+* Persistent Redis configuration.
+* Authentication and TLS configuration.
 * Automated deployment.
 * Container image publishing.
-* Health checks.
-* Improved failure handling.
-* Persistent Redis configuration.
 * Additional deployment environments.
 These improvements will build upon the existing Docker and backend architecture rather than replacing it.
 
@@ -519,7 +576,7 @@ These improvements will build upon the existing Docker and backend architecture 
 
 # Summary
 
-v0.8.0 introduces Docker-based deployment for the Python Rate Limiter project.
+`v0.8.0` introduced Docker-based deployment for the Python Rate Limiter project, while `v1.0.0` improves the existing Docker configuration and service startup behavior.
 The release packages the FastAPI application into a Docker container and runs Redis as a separate container using Docker Compose.
 The two services communicate through a Docker network, while Redis connection details are supplied through environment variables.
 The resulting deployment provides:
@@ -537,6 +594,7 @@ Redis Container
 ```
 
 This milestone extends the project from a locally runnable backend component into a reproducible containerized deployment while keeping the core rate-limiting architecture independent from Docker.
-Starting with v0.9.0, GitHub Actions also verifies the Docker image build as part of the Continuous Integration workflow. This provides automated build validation without introducing image publishing or deployment.
+Starting with `v0.9.0`, GitHub Actions also verifies the Docker image build as part of the Continuous Integration workflow. This provides automated build validation without introducing image publishing or deployment.
+The `v1.0.0` deployment includes updated Docker image configuration and Redis health checks with service readiness dependencies. These improvements make local container startup more reliable without claiming automated deployment or complete production infrastructure.
 
 ---

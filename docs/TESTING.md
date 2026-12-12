@@ -6,7 +6,7 @@ Testing is an essential part of software engineering. As the project evolves thr
 
 Unlike the README, which introduces the project, or the architecture and design documents, this guide focuses entirely on verifying correctness and maintaining software quality.
 
-Current Testing Version: **v0.9.0**
+Current Testing Version: **v1.0.0**
 
 ---
 
@@ -67,9 +67,9 @@ Each test module focuses on a specific component of the project.
 | Test File | Purpose |
 |-----------|---------|
 | `test_rate_limiter.py` | Verifies the behavior of the `RateLimiter` class, including bucket creation, multi-user handling, and constructor validation. |
-| `test_token_bucket.py` | Verifies the Token Bucket algorithm, including token consumption, request rejection, and automatic token refill. |
-| `test_api.py` | Verifies the FastAPI integration, including the root endpoint, successful requests, rate-limit rejection (`429`), request validation (`422`), and independent buckets for different users. |
-| `test_redis_backend.py` | Verifies the Redis backend, including bucket creation, capacity handling, token refill, independent users, validation, concurrent requests, and bucket expiration. |
+| `test_token_bucket.py` | Verifies the Token Bucket algorithm, including token consumption, request rejection, automatic token refill, deterministic clock behavior, and concurrent access. |
+| `test_api.py` | Verifies the FastAPI integration, including successful requests, rate-limit rejection (429), request validation (422), independent user buckets, and Redis connection failure and timeout handling (503). |
+| `test_redis_backend.py` | Verifies Redis bucket creation, token consumption, refill behavior, independent users, concurrent requests, and TTL-based bucket expiration. |
 
 This separation follows the same design philosophy as the production code: each test module focuses on a specific component or integration boundary.
 
@@ -77,26 +77,30 @@ This separation follows the same design philosophy as the production code: each 
 
 ## Current Testing Scope
 
-At **v0.9.0**, the automated test suite validates:
+At **v1.0.0**, the automated test suite validates:
 - Constructor input validation.
-- Token consumption.
-- Request acceptance.
-- Request rejection.
-- Token refill after elapsed time.
+- Token consumption and request acceptance.
+- Request rejection when capacity is exhausted.
+- Deterministic token refill using an injectable clock.
+- Fractional token refill behavior.
+- Token capacity boundaries.
+- Thread-safe in-memory token consumption.
 - Multi-user bucket isolation.
 - Bucket reuse.
 - FastAPI root endpoint behavior.
 - Successful API request handling.
 - HTTP `429` responses when the rate limit is exceeded.
-- Request validation for missing or invalid `user` fields.
-- Independent rate-limiting behavior for different users through the API.
+- Request validation for missing, invalid, empty, and whitespace-only user identifiers.
+- Independent rate-limiting behavior for different API users.
+- HTTP `503` responses for Redis connection failures and timeouts.
 - Redis bucket creation and state persistence.
 - Redis token refill behavior.
 - Redis user isolation.
 - Redis-backed concurrent request handling.
-- Redis bucket expiration through TTL.
+- Dynamic Redis bucket TTL calculation.
+- Redis bucket expiration.
 The tests focus on validating observable behavior rather than unnecessarily coupling tests to internal implementation details.
-The current suite contains **23 automated tests**, including **8 Redis backend integration tests**.
+The current suite contains **33 automated tests**.
 Starting with **v0.9.0**, the test suite is also executed automatically through GitHub Actions whenever changes are pushed to `main` or a pull request targets `main`. The CI workflow runs the tests across Python 3.10, 3.11, 3.12, and 3.13 using a Redis 7 service.
 
 ---
@@ -136,7 +140,7 @@ Example output:
 ```text
 .......................
 ----------------------------------------------------------------------
-Ran 23 tests in XX.XXXs
+Ran 33 tests in XX.XXXs
 
 OK
 ```
@@ -205,7 +209,7 @@ test_invalid_capacity_raises_error ... ok
 ...
 
 ----------------------------------------------------------------------
-Ran 23 tests in XX.XXXs
+Ran 33 tests in XX.XXXs
 
 OK
 ```
@@ -302,6 +306,10 @@ The `TokenBucket` class is tested for the following scenarios.
 | Token consumption | Ensures tokens are consumed correctly after each request. |
 | Capacity exhaustion | Confirms requests are rejected after all available tokens have been consumed. |
 | Automatic refill | Verifies that tokens are replenished after sufficient time has elapsed. |
+| Deterministic clock | Verifies refill behavior using an injectable clock without relying on real-time delays. |
+| Fractional refill | Verifies that fractional token replenishment is calculated correctly. |
+| Capacity boundary | Ensures tokens never exceed the configured capacity. |
+| Concurrent access | Verifies thread-safe token consumption under concurrent requests. |
 
 ---
 
@@ -318,6 +326,7 @@ The `RedisBackend` is tested for the following scenarios.
 | Constructor validation | Ensures invalid capacity and refill rate values raise exceptions. |
 | Concurrent requests | Verifies that concurrent requests are processed correctly through the Redis backend. |
 | Bucket expiration | Confirms that inactive Redis bucket state expires through TTL. |
+| Dynamic bucket TTL | Verifies that Redis expiration is calculated from capacity and refill rate rather than using a fixed TTL. |
 
 ---
 
@@ -354,15 +363,14 @@ This approach makes the tests more resilient to internal refactoring while ensur
 ## Current Limitations
 
 The current automated test suite covers the core rate-limiting implementation, FastAPI integration, and Redis backend integration.
-
 It does not yet include:
 - Performance benchmarks.
 - Load testing.
 - Stress testing.
 - Distributed deployment testing.
-- Redis failure and recovery testing.
-
-These areas will be introduced gradually as new project milestones are completed.
+- Automatic Redis reconnection and recovery testing.
+The API tests verify that Redis connection failures and timeouts produce HTTP `503` responses. However, automatic reconnection and application-level recovery are outside the current implementation.
+These areas may be introduced gradually as new project milestones are completed.
 
 ---
 
@@ -485,6 +493,8 @@ The current API tests cover:
 - Request validation for missing `user` fields.
 - Request validation for invalid `user` types.
 - Independent rate-limiting behavior for different users.
+- Empty and whitespace-only user identifier validation.
+- HTTP 503 responses for Redis connection errors and timeouts.
 
 The API tests use FastAPI's `TestClient` and override the limiter dependency so that each test can use a controlled `RateLimiter` instance.
 
@@ -503,13 +513,14 @@ The Redis test suite verifies:
 - Constructor validation.
 - Concurrent request handling.
 - Bucket expiration through TTL.
+- Dynamic bucket TTL calculation based on capacity and refill rate.
 The Redis tests ensure that the Redis-backed implementation preserves the expected rate-limiting behavior while using external state.
 
 ---
 
 ## v0.8.0 — Docker
 
-Docker deployment was introduced in v0.8.0 to provide a containerized environment for the FastAPI application and Redis backend.
+Docker deployment was introduced in **v0.8.0** to provide a containerized environment for the FastAPI application and Redis backend.
 Docker verification covered:
 - Docker image build verification.
 - FastAPI container startup.
@@ -520,7 +531,7 @@ Docker verification covered:
 - Rate-limit enforcement through the containerized application.
 - Docker Compose service lifecycle using `up` and `down`.
 The containerized deployment was verified by sending requests through the FastAPI container and confirming that the Redis-backed rate limiter enforced the configured limit, including successful requests followed by HTTP `429` after the available tokens were exhausted.
-Docker environment verification is treated as deployment testing rather than as part of the 23-test Python `unittest` suite.
+Docker environment verification is treated as deployment testing rather than as part of the 33-test Python `unittest` suite.
 
 ---
 
@@ -541,7 +552,7 @@ The pipeline implements Continuous Integration only. Automated deployment and im
 
 ## Future Testing Goals
 
-As the project approaches **v1.0.0**, the testing strategy may expand to include:
+Following the **v1.0.0** release, the testing strategy may expand to include:
 - Performance benchmarking.
 - Load testing.
 - Stress testing.
@@ -572,12 +583,13 @@ Throughout this document, we explored:
 - Guidelines for writing new tests.
 - The long-term testing roadmap.
 The project currently focuses on **behavior-focused testing**, validating the public behavior of the package while using targeted integration tests where external components such as FastAPI and Redis are involved.
-The **v0.9.0** release also introduced automated Continuous Integration through GitHub Actions, making testing, linting, and Docker build verification part of the development workflow.
-At **v0.9.0**, the test suite contains **23 automated tests**, including:
-- `TokenBucket` tests.
+The **v0.9.0** release introduced automated Continuous Integration through GitHub Actions, and **v1.0.0** retains this workflow for ongoing verification.
+At **v1.0.0**, the test suite contains **33 automated tests**, covering:
+- `TokenBucket` tests, including deterministic clock behavior and concurrency.
 - `RateLimiter` tests.
-- FastAPI integration tests.
-- Redis backend integration tests.
+- FastAPI integration tests, including input validation and Redis failure handling.
+- Redis backend integration tests, including dynamic TTL calculation and bucket expiration.
+The **v1.0.0** release improves testing reliability by introducing deterministic clock-based tests, expanding API error-handling coverage, and verifying the corrected Redis bucket expiration behavior.
 The Redis backend tests additionally verify concurrency, token refill, independent users, and TTL-based bucket expiration.
 As the project evolves, the testing strategy will expand alongside future architectural milestones, including expanded performance testing, load testing, stress testing, and additional failure and recovery scenarios.
 The objective is not simply to increase the number of tests, but to ensure that every major feature is accompanied by reliable, repeatable, and automated verification.

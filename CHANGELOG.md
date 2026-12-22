@@ -5,6 +5,36 @@ The project follows [Semantic Versioning](https://semver.org/) to manage release
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- Added the `RateLimitResult` dataclass to provide structured rate-limit results containing the request's allowed status, remaining tokens, and retry timing.
+- Added `RateLimit-Policy` and `RateLimit` response headers to the FastAPI endpoint.
+- Added the `Retry-After` response header for HTTP `429 Too Many Requests` responses.
+- Added explicit Pydantic response models for successful, rate-limited, and service-unavailable API responses.
+- Added API response documentation for HTTP `200`, `429`, and `503` responses.
+
+### Changed
+
+- Updated `RateLimiter.allow_request()` to return a `RateLimitResult` instead of a Boolean.
+- Updated the backend interface and its implementations to use the shared `RateLimitResult` return type.
+- Updated the FastAPI endpoint to use structured rate-limit results when constructing responses.
+- Improved retry timing by rounding the calculated retry delay up to the next whole second, preventing clients from retrying too early.
+- Updated API tests and Redis backend tests to verify the structured result contract and the updated response behavior.
+
+### Verification
+
+- Verified all 33 automated tests successfully across the core rate limiter, API, and Redis backend.
+- Verified successful API responses include the expected rate-limit headers.
+- Verified HTTP `429` responses include structured rate-limit information and the `Retry-After` header.
+- Verified retry timing is rounded up correctly.
+- Verified API response models and documented response contracts.
+- Verified Docker Compose deployment and Redis-backed rate limiting.
+- Verified Ruff linting and formatting.
+
+---
+
 ## [v1.0.0] - 2026-12-13
 
 ### Changed

@@ -1,6 +1,8 @@
 import time
 from threading import Lock
 
+from .result import RateLimitResult
+
 
 class TokenBucket:
     def __init__(self, capacity, refill_rate, clock=time.monotonic):
@@ -21,9 +23,16 @@ class TokenBucket:
             self._refill_tokens()
             if self.current_tokens >= 1:
                 self.current_tokens -= 1
-                return True
+                return RateLimitResult(
+                    allowed=True, remaining=self.current_tokens, retry_after=None
+                )
             else:
-                return False
+                retry_after = (1 - self.current_tokens) / self.refill_rate
+                return RateLimitResult(
+                    allowed=False,
+                    remaining=self.current_tokens,
+                    retry_after=retry_after,
+                )
 
     def _refill_tokens(self):
         current_time = self.clock()

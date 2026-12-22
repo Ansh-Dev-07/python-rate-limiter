@@ -1,7 +1,7 @@
 # Docker Deployment
 
 This document explains how Docker is used to containerize and run the Python Rate Limiter project with its FastAPI and Redis components.
-Current Deployment Version: **v1.0.0**
+Current Deployment Version: **v1.1.0**
 
 ---
 
@@ -23,9 +23,9 @@ The containerized architecture is:
              │    FastAPI      │
              │    Container    │
              │                 │
-             │  RateLimiter    │
+             │   RateLimiter   │
              │       │         │
-             │ RedisBackend     │
+             │  RedisBackend   │
              └───────┬─────────┘
                      │
             Docker Compose Network
@@ -83,6 +83,18 @@ The improvements include:
 * Adding a Redis health check to Docker Compose.
 * Configuring the API service to wait until Redis becomes healthy before starting.
 These changes improve the container build configuration and service startup behavior while preserving the existing FastAPI and Redis architecture.
+
+---
+
+## v1.1.0 Deployment Status
+
+The v1.1.0 milestone does not introduce changes to the Dockerfile, Docker Compose configuration, or container architecture.
+
+The existing Docker deployment continues to run the FastAPI application with Redis as its external rate-limit state backend.
+
+The application now exposes the structured rate-limit result contract introduced in v1.1.0. These changes affect API response data and headers, not the responsibilities of the Docker containers.
+
+The existing Redis health check and API startup dependency remain unchanged.
 
 ---
 
@@ -456,6 +468,12 @@ Allow / Reject
 HTTP Response
 ```
 
+In v1.1.0, the API also exposes structured information about each rate-limit decision:
+- Successful requests return `allowed: true` and the remaining token count.
+- Rejected requests return `allowed: false`, the remaining token count, and retry timing.
+- Rate-limit response headers expose policy information, available quota, and retry timing for rejected requests.
+These response-contract improvements are handled by the FastAPI integration. Docker continues to provide the runtime environment for the application and Redis.
+
 ---
 
 # Redis-Backed Rate Limiting
@@ -528,7 +546,7 @@ Docker image build verification is part of Continuous Integration, not Continuou
 
 # Current Scope
 
-The `v1.0.0` Docker implementation provides:
+The Docker deployment retained through **v1.1.0** provides:
 * Containerized FastAPI application.
 * Containerized Redis service.
 * Docker Compose orchestration.
@@ -576,7 +594,7 @@ These improvements will build upon the existing Docker and backend architecture 
 
 # Summary
 
-`v0.8.0` introduced Docker-based deployment for the Python Rate Limiter project, while `v1.0.0` improves the existing Docker configuration and service startup behavior.
+`v0.8.0` introduced Docker-based deployment for the Python Rate Limiter project, while `v1.0.0` improved the existing Docker configuration and service startup behavior. The **v1.1.0** milestone retains this deployment architecture while extending the application's rate-limit result and HTTP response contracts.
 The release packages the FastAPI application into a Docker container and runs Redis as a separate container using Docker Compose.
 The two services communicate through a Docker network, while Redis connection details are supplied through environment variables.
 The resulting deployment provides:
@@ -595,6 +613,7 @@ Redis Container
 
 This milestone extends the project from a locally runnable backend component into a reproducible containerized deployment while keeping the core rate-limiting architecture independent from Docker.
 Starting with `v0.9.0`, GitHub Actions also verifies the Docker image build as part of the Continuous Integration workflow. This provides automated build validation without introducing image publishing or deployment.
-The `v1.0.0` deployment includes updated Docker image configuration and Redis health checks with service readiness dependencies. These improvements make local container startup more reliable without claiming automated deployment or complete production infrastructure.
+The **v1.0.0** deployment introduced updated Docker image configuration and Redis health checks with service readiness dependencies. These improvements make local container startup more reliable without claiming automated deployment or complete production infrastructure.
+The **v1.1.0** milestone retains these improvements without introducing new Docker infrastructure or deployment automation.
 
 ---

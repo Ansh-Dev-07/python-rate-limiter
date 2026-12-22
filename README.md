@@ -4,7 +4,7 @@
 
 A production-oriented **Token Bucket Rate Limiter** implemented in Python, built incrementally from a simple in-memory algorithm into a reusable, well-tested package with a FastAPI HTTP interface, Redis backend, Docker-based deployment, and automated CI pipeline using GitHub Actions. This project documents the engineering journey of designing, testing, packaging, and improving a backend component through modern software engineering practices.
 
-**Current Version:** v1.0.0
+**Latest Release:** v1.0.0
 
 ---
 
@@ -59,6 +59,12 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * ✅ API validation for empty and whitespace-only user identifiers
 * ✅ HTTP 503 responses for Redis connection errors and timeouts
 * ✅ Docker Compose Redis health check and API startup dependency
+* ✅ Structured rate-limit results containing allowed status, remaining tokens, and retry information
+* ✅ IETF RateLimit header fields (`RateLimit-Policy` and `RateLimit`)
+* ✅ `Retry-After` header for rate-limited requests
+* ✅ Accurate retry timing rounded up to the next whole second
+* ✅ Explicit API response models for successful and rate-limited requests
+* ✅ HTTP 429 responses with structured rate-limit information
 
 ### Current Scope
 
@@ -81,6 +87,11 @@ Every version remains available through GitHub Releases, allowing the evolution 
 * Python compatibility testing across Python 3.10–3.13
 * Automated code quality checks using Ruff
 * Docker image build verification through GitHub Actions
+* Structured rate-limit results shared across the core limiter and backends
+* IETF RateLimit header fields in successful and rate-limited API responses
+* `Retry-After` header indicating when a rejected request can be retried
+* Explicit Pydantic response models for API response contracts
+* Documented HTTP response behavior for successful, rejected, and unavailable requests
 
 ---
 
@@ -120,13 +131,23 @@ from ratelimiter import RateLimiter
 limiter = RateLimiter(capacity=5, refill_rate=1)
 
 # Simulate a request from a user
-if limiter.allow_request("Ansh"):
+result = limiter.allow_request("Ansh")
+
+if result.allowed:
     print("Request Allowed")
 else:
     print("Rate Limit Exceeded")
+    print(f"Retry after: {result.retry_after:.2f} seconds")
+
+print(f"Remaining tokens: {result.remaining}")
 ```
 
 Each user receives an independent token bucket, while the underlying token bucket implementation handles token consumption and refill.
+
+The `allow_request()` method returns a `RateLimitResult` object containing:
+* `allowed`: Whether the request was accepted.
+* `remaining`: The number of tokens remaining in the user's bucket.
+* `retry_after`: The number of seconds until the next request can be retried. This value is `None` when the request is allowed.
 
 ---
 
@@ -225,6 +246,78 @@ The FastAPI layer is intentionally kept separate from the core rate-limiting imp
 The API validates user identifiers and rejects empty or whitespace-only values with HTTP `422 Unprocessable Entity`.
 If Redis is unavailable or a connection timeout occurs, the API responds with HTTP `503 Service Unavailable` rather than exposing an unhandled server error.
 
+### Response Behavior
+
+The `/allow` endpoint supports the following HTTP responses:
+
+#### HTTP 200 — Request Allowed
+
+Returned when the user's token bucket has an available token.
+
+Example response:
+
+```json
+{
+    "user": "Ansh",
+    "allowed": true,
+    "remaining": 4.0
+}
+```
+
+Response headers:
+
+```http
+RateLimit-Policy: default;q=5
+RateLimit: default;a=4
+```
+
+#### HTTP 429 — Too Many Requests
+
+Returned when the user's token bucket has no available tokens.
+
+Example response:
+
+```json
+{
+    "user": "Ansh",
+    "allowed": false,
+    "remaining": 0.0,
+    "retry_after": 1
+}
+```
+
+Response headers:
+
+```http
+RateLimit-Policy: default;q=5
+RateLimit: default;a=0
+Retry-After: 1
+```
+
+The `Retry-After` header indicates the minimum number of whole seconds the client should wait before retrying. The value is rounded up to avoid suggesting a retry earlier than the calculated refill time.
+
+#### HTTP 422 — Validation Error
+
+Returned when the request body contains an invalid user identifier, such as an empty or whitespace-only string.
+
+#### HTTP 503 — Service Unavailable
+
+Returned when Redis connection errors or connection timeouts prevent the API from processing the request.
+
+### Rate Limit Headers
+
+| Header | Description |
+|---|---|
+| `RateLimit-Policy` | Describes the configured rate-limit capacity. |
+| `RateLimit` | Indicates the currently available quota, rounded down to a whole number. |
+| `Retry-After` | Indicates how many whole seconds the client should wait before retrying a rejected request. |
+
+The examples above use a configured capacity of 5 tokens. Actual quota and retry values depend on the user's current bucket state and the configured refill rate.
+
+The `RateLimit-Policy` and `RateLimit` headers are included in both successful and rate-limited responses. The `Retry-After` header is included in HTTP 429 responses.
+
+The `RateLimit-Policy` and `RateLimit` field formats follow the IETF HTTPAPI Working Group's RateLimit header fields Internet-Draft. The specification is currently a work in progress.
+
 ---
 
 ## Running the Test Suite
@@ -297,7 +390,7 @@ docker compose up -d
 docker compose ps
 ```
 
-### The FastAPI application is available at:
+### Access the Application
 
 ```bash
 http://localhost:8000
@@ -348,6 +441,7 @@ python-rate-limiter/
 ├── ratelimiter/
 │   ├── __init__.py
 │   ├── rate_limiter.py
+│   ├── result.py
 │   ├── token_bucket.py
 │   └── backends/
 │       ├── __init__.py

@@ -1,4 +1,5 @@
 from .backends.in_memory import InMemoryBackend
+from .result import RateLimitResult
 
 
 class RateLimiter:
@@ -9,5 +10,5 @@ class RateLimiter:
             backend = InMemoryBackend(capacity, refill_rate)
         self.backend = backend
 
-    def allow_request(self, user):
+    def allow_request(self, user) -> RateLimitResult:
         return self.backend.allow_request(user)

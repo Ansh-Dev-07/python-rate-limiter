@@ -35,7 +35,7 @@ class TestTokenBucket(unittest.TestCase):
     def test_sixth_request_rejected(self):
         for _ in range(5):
             self.bucket.allow_request()
-        self.assertFalse(self.bucket.allow_request())
+        self.assertFalse(self.bucket.allow_request().allowed)
 
     def test_request_allowed_after_refill(self):
         for _ in range(5):
@@ -71,7 +71,7 @@ class TestTokenBucket(unittest.TestCase):
     def test_concurrency(self):
         with ThreadPoolExecutor(max_workers=20) as executor:
             futures = [executor.submit(self.bucket.allow_request) for _ in range(20)]
-        successful_results = sum(future.result() for future in futures)
+        successful_results = sum(future.result().allowed for future in futures)
         self.assertEqual(successful_results, 5)
 
 

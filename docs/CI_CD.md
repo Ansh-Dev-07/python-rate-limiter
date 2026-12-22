@@ -1,6 +1,6 @@
 # CI/CD Pipeline
 
-Current Documentation Version: **v1.0.0**
+Current Documentation Version: **v1.1.0**
 
 ## Overview
 
@@ -8,9 +8,9 @@ Starting with **v0.9.0**, the Python Rate Limiter project uses **GitHub Actions*
 The CI pipeline validates code quality, runs automated tests, and verifies that a Docker image can be built successfully. These checks help detect issues before changes are integrated into the main branch.
 The current implementation provides Continuous Integration only. Automated deployment and image publishing are not part of the pipeline.
 
-## v1.0.0 CI Verification
+## v1.1.0 CI Verification
 
-The v1.0.0 release retains the existing GitHub Actions CI pipeline.
+The v1.1.0 milestone retains the existing GitHub Actions CI pipeline without introducing changes to its workflow configuration.
 The workflow continues to validate:
 - Automated tests across Python 3.10–3.13.
 - Code quality and formatting using Ruff.
@@ -115,7 +115,7 @@ The current pipeline focuses on validating changes rather than releasing or depl
 
 ## Current Scope and Limitations
 
-Introduced in **v0.9.0** and retained in **v1.0.0**, the current CI implementation provides:
+Introduced in **v0.9.0** and retained through **v1.1.0**, the current CI implementation provides:
 - Automated workflow execution through GitHub Actions.
 - Testing across Python 3.10–3.13.
 - Redis-backed test execution using a Redis 7 service.
@@ -140,3 +140,21 @@ Potential improvements for future versions include:
 - Environment-specific configuration and deployment management.
 - Release automation and deployment approval processes.
 These improvements will extend the existing CI pipeline without changing the core rate-limiting architecture.
+
+---
+
+# Summary
+
+The Python Rate Limiter project introduced automated Continuous Integration in **v0.9.0** using GitHub Actions.
+
+The pipeline has been retained through **v1.1.0**, providing automated verification through:
+- Automated testing across Python 3.10–3.13.
+- Redis 7 service integration for Redis backend tests.
+- Ruff linting and formatting checks.
+- Docker image build verification.
+
+The **v1.1.0** milestone retains the existing CI workflow while extending the application's public API through structured rate-limit results and updated HTTP response contracts.
+
+The pipeline currently implements Continuous Integration only. Automated deployment, Docker image publishing, and package publishing remain future improvements.
+
+---

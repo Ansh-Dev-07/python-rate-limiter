@@ -1,5 +1,6 @@
 import math
 
+from ..result import RateLimitResult
 from .base import RateLimiterBackend
 
 
@@ -59,9 +60,17 @@ class RedisBackend(RateLimiterBackend):
         self.client = client
         self.bucket_ttl = max(1, math.ceil(capacity / refill_rate))
 
-    def allow_request(self, user):
+    def allow_request(self, user) -> RateLimitResult:
         key = f"{self.KEY_PREFIX}{user}"
         result = self.client.eval(
             self.LUA_SCRIPT, 1, key, self.capacity, self.refill_rate, self.bucket_ttl
         )
-        return bool(result[0])
+        allowed = bool(result[0])
+        remaining = float(result[1])
+        if allowed:
+            retry_after = None
+        else:
+            retry_after = (1 - remaining) / self.refill_rate
+        return RateLimitResult(
+            allowed=allowed, remaining=remaining, retry_after=retry_after
+        )

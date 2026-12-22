@@ -6,7 +6,7 @@ Testing is an essential part of software engineering. As the project evolves thr
 
 Unlike the README, which introduces the project, or the architecture and design documents, this guide focuses entirely on verifying correctness and maintaining software quality.
 
-Current Testing Version: **v1.0.0**
+Current Testing Version: **v1.1.0**
 
 ---
 
@@ -42,6 +42,7 @@ python-rate-limiter/
 ├── ratelimiter/
 │   ├── rate_limiter.py
 │   ├── token_bucket.py
+│   ├── result.py
 │   └── backends/
 │       ├── base.py
 │       ├── in_memory.py
@@ -66,10 +67,10 @@ Each test module focuses on a specific component of the project.
 
 | Test File | Purpose |
 |-----------|---------|
-| `test_rate_limiter.py` | Verifies the behavior of the `RateLimiter` class, including bucket creation, multi-user handling, and constructor validation. |
+| `test_rate_limiter.py` | Verifies the behavior of the `RateLimiter` class, including bucket creation, multi-user handling, constructor validation, and structured rate-limit results. |
 | `test_token_bucket.py` | Verifies the Token Bucket algorithm, including token consumption, request rejection, automatic token refill, deterministic clock behavior, and concurrent access. |
 | `test_api.py` | Verifies the FastAPI integration, including successful requests, rate-limit rejection (429), request validation (422), independent user buckets, and Redis connection failure and timeout handling (503). |
-| `test_redis_backend.py` | Verifies Redis bucket creation, token consumption, refill behavior, independent users, concurrent requests, and TTL-based bucket expiration. |
+| `test_redis_backend.py` | Verifies Redis bucket creation, token consumption, refill behavior, structured rate-limit results, independent users, concurrent requests, and TTL-based bucket expiration. |
 
 This separation follows the same design philosophy as the production code: each test module focuses on a specific component or integration boundary.
 
@@ -77,7 +78,7 @@ This separation follows the same design philosophy as the production code: each 
 
 ## Current Testing Scope
 
-At **v1.0.0**, the automated test suite validates:
+At **v1.1.0**, the automated test suite validates:
 - Constructor input validation.
 - Token consumption and request acceptance.
 - Request rejection when capacity is exhausted.
@@ -90,6 +91,10 @@ At **v1.0.0**, the automated test suite validates:
 - FastAPI root endpoint behavior.
 - Successful API request handling.
 - HTTP `429` responses when the rate limit is exceeded.
+- Structured rate-limit results containing the request decision, remaining tokens, and retry timing.
+- Consistent result handling across the in-memory and Redis backends.
+- API response models for successful and rejected requests.
+- Rate-limit response headers exposing policy, available quota, and retry timing.
 - Request validation for missing, invalid, empty, and whitespace-only user identifiers.
 - Independent rate-limiting behavior for different API users.
 - HTTP `503` responses for Redis connection failures and timeouts.
@@ -100,7 +105,7 @@ At **v1.0.0**, the automated test suite validates:
 - Dynamic Redis bucket TTL calculation.
 - Redis bucket expiration.
 The tests focus on validating observable behavior rather than unnecessarily coupling tests to internal implementation details.
-The current suite contains **33 automated tests**.
+The v1.1.0 implementation currently has a regression suite containing **33 automated tests**.
 Starting with **v0.9.0**, the test suite is also executed automatically through GitHub Actions whenever changes are pushed to `main` or a pull request targets `main`. The CI workflow runs the tests across Python 3.10, 3.11, 3.12, and 3.13 using a Redis 7 service.
 
 ---
@@ -552,7 +557,7 @@ The pipeline implements Continuous Integration only. Automated deployment and im
 
 ## Future Testing Goals
 
-Following the **v1.0.0** release, the testing strategy may expand to include:
+Following the **v1.1.0** release, the testing strategy may expand to include:
 - Performance benchmarking.
 - Load testing.
 - Stress testing.
@@ -583,13 +588,14 @@ Throughout this document, we explored:
 - Guidelines for writing new tests.
 - The long-term testing roadmap.
 The project currently focuses on **behavior-focused testing**, validating the public behavior of the package while using targeted integration tests where external components such as FastAPI and Redis are involved.
-The **v0.9.0** release introduced automated Continuous Integration through GitHub Actions, and **v1.0.0** retains this workflow for ongoing verification.
-At **v1.0.0**, the test suite contains **33 automated tests**, covering:
+The **v0.9.0** release introduced automated Continuous Integration through GitHub Actions, and this workflow has been retained through **v1.1.0**.
+The **v1.1.0** implementation currently has **33 automated tests**, covering:
 - `TokenBucket` tests, including deterministic clock behavior and concurrency.
 - `RateLimiter` tests.
 - FastAPI integration tests, including input validation and Redis failure handling.
 - Redis backend integration tests, including dynamic TTL calculation and bucket expiration.
-The **v1.0.0** release improves testing reliability by introducing deterministic clock-based tests, expanding API error-handling coverage, and verifying the corrected Redis bucket expiration behavior.
+The **v1.0.0** release improved testing reliability through deterministic clock-based tests, expanded API error-handling coverage, and verification of the corrected Redis bucket expiration behavior.
+The **v1.1.0** milestone extends the testing scope to cover structured rate-limit results and the updated API response contract.
 The Redis backend tests additionally verify concurrency, token refill, independent users, and TTL-based bucket expiration.
 As the project evolves, the testing strategy will expand alongside future architectural milestones, including expanded performance testing, load testing, stress testing, and additional failure and recovery scenarios.
 The objective is not simply to increase the number of tests, but to ensure that every major feature is accompanied by reliable, repeatable, and automated verification.

@@ -8,18 +8,25 @@ The goal of this project is to build a production-oriented rate limiter incremen
 
 # Project Roadmap
 
-| Version    | Milestone                            | Status    |
-|------------|--------------------------------------|-----------|
-| ✅ v0.1.0 | Core Token Bucket Algorithm          | Completed |
-| ✅ v0.2.0 | Multi-User Rate Limiter              | Completed |
-| ✅ v0.3.0 | Thread-Safe Rate Limiter             | Completed |
-| ✅ v0.4.0 | Testing & Quality                    | Completed |
-| ✅ v0.5.0 | Packaging & Project Structure        | Completed |
-| ✅ v0.6.0 | FastAPI Integration                  | Completed |
-| ✅ v0.7.0 | Redis Backend                        | Completed |
-| ✅ v0.8.0 | Docker                               | Completed |
-| ✅ v0.9.0 | Continuous Integration               | Completed |
-| ✅ v1.0.0 | Stability & Reliability Improvements | Completed |
+| Version | Milestone | Status |
+|---------|-----------|--------|
+| ✅ v0.1.0 | Core Token Bucket Algorithm | Released |
+| ✅ v0.2.0 | Multi-User Rate Limiter | Released |
+| ✅ v0.3.0 | Thread-Safe Rate Limiter | Released |
+| ✅ v0.4.0 | Testing & Quality | Released |
+| ✅ v0.5.0 | Packaging & Project Structure | Released |
+| ✅ v0.6.0 | FastAPI Integration | Released |
+| ✅ v0.7.0 | Redis Backend | Released |
+| ✅ v0.8.0 | Docker | Released |
+| ✅ v0.9.0 | Continuous Integration | Released |
+| ✅ v1.0.0 | Stability & Reliability Improvements | Released |
+| 🟡 v1.1.0 | API Improvements | Implementation complete — release pending |
+| ⬜ v1.2.0 | Reliability Engineering | Planned |
+| ⬜ v1.3.0 | Distributed Deployment | Planned |
+| ⬜ v1.4.0 | Persistent Management Layer | Planned |
+| ⬜ v1.5.0 | Dynamic Rate Policies | Planned |
+| ⬜ v1.6.0 | Observability & Analytics | Planned |
+| ⬜ v2.0.0 | Full-Stack Rate Limiter Platform | Planned |
 
 ---
 
@@ -303,7 +310,7 @@ This milestone implements Continuous Integration only. Automated deployment, con
 - Maintained automated CI checks across Python 3.10–3.13, Ruff, and Docker image builds.
 
 ### Verification
-- Verified all 33 automated tests.
+- Verified the automated test suite available at the v1.0.0 release.
 - Verified deterministic token refill and concurrent access.
 - Verified Redis integration, TTL behavior, and concurrent requests.
 - Verified API validation and Redis failure handling.
@@ -315,11 +322,252 @@ The **v1.0.0** release improves the reliability, testing, and deployment configu
 
 ---
 
+---
+
+## 🟡 v1.1.0 — API Improvements
+
+**Status: Implementation complete — release pending**
+
+### Objectives
+- Improve the information returned by rate-limit operations.
+- Introduce standardized rate-limit response headers.
+- Provide accurate retry timing when requests are rejected.
+- Strengthen API response contracts and documentation.
+- Improve the consistency of backend results.
+
+### Features Implemented
+- Introduced the `RateLimitResult` dataclass to represent structured rate-limit results.
+- Updated `allow_request()` to return a structured result instead of a Boolean.
+- Updated the backend interface and implementations to use `RateLimitResult`.
+- Added the `RateLimit-Policy` response header.
+- Added the `RateLimit` response header.
+- Added the `Retry-After` response header for rejected requests.
+- Added retry timing information to HTTP 429 response bodies.
+- Introduced explicit Pydantic response models for successful, rejected, and service-unavailable responses.
+- Improved API response documentation and OpenAPI specifications.
+- Expanded automated tests for the updated API contracts and response behavior.
+
+### Verification
+- Verified all 33 automated tests.
+- Verified successful and rejected API responses.
+- Verified rate-limit response headers.
+- Verified retry timing and HTTP 429 response behavior.
+- Verified API response models and OpenAPI documentation.
+- Verified Docker Compose deployment.
+- Verified Ruff linting and formatting.
+
+### Outcome
+The v1.1.0 milestone improves the API's usability and clarity by returning structured rate-limit information and standardized response headers. It also strengthens the contract between the rate-limiter core, its backends, and the HTTP API.
+
+The implementation is complete, but the release remains pending final documentation review, release verification, and tagging.
+
+---
+
+## ⬜ v1.2.0 — Reliability Engineering
+
+**Status: Planned**
+
+### Objectives
+- Improve application behavior during Redis failures.
+- Introduce controlled failure-handling strategies.
+- Improve service health monitoring.
+- Strengthen reliability under dependency failures.
+
+### Planned Features
+- Introduce a circuit breaker for Redis-dependent operations.
+- Implement configurable Redis failure policies.
+- Define and document fail-open and fail-closed behavior.
+- Add health and readiness endpoints.
+- Improve Redis failure detection and recovery handling.
+- Add automated tests for dependency failures, recovery, and circuit-breaker behavior.
+
+### Key Learning Objectives
+- Circuit breaker pattern
+- Fault tolerance
+- Failure isolation
+- Fail-open vs. fail-closed strategies
+- Health checks and readiness probes
+- Resilience testing
+
+### Expected Outcome
+The application will have more predictable behavior when Redis becomes unavailable or unstable. Failure-handling decisions will be explicit, configurable, and tested rather than relying on accidental fallback behavior.
+
+---
+
+## ⬜ v1.3.0 — Distributed Deployment
+
+**Status: Planned**
+
+### Objectives
+- Demonstrate rate limiting across multiple application instances.
+- Introduce a reverse proxy for request distribution.
+- Verify that Redis maintains shared rate-limit state across replicas.
+- Measure performance under concurrent load.
+
+### Planned Features
+- Run multiple FastAPI application instances.
+- Introduce Nginx as a reverse proxy and load balancer.
+- Configure Docker Compose for a multi-instance deployment.
+- Verify consistent rate limiting across application replicas.
+- Introduce load testing using k6 or Locust.
+- Measure throughput, latency, and rejection behavior under load.
+- Document deployment architecture and performance results.
+
+### Key Learning Objectives
+- Distributed application architecture
+- Reverse proxies
+- Load balancing
+- Horizontal scaling
+- Shared state
+- Load and performance testing
+
+### Expected Outcome
+The project will demonstrate a multi-instance deployment in which application replicas share rate-limit state through Redis. Performance and behavior will be evaluated under controlled load rather than relying only on single-instance tests.
+
+---
+
+## ⬜ v1.4.0 — Persistent Management Layer
+
+**Status: Planned**
+
+### Objectives
+- Introduce persistent storage for management-related data.
+- Separate rate-limit request processing from management operations.
+- Establish the foundation for developer and project management.
+
+### Planned Features
+- Introduce PostgreSQL for persistent application data.
+- Integrate SQLAlchemy for database access.
+- Introduce Alembic for database migrations.
+- Design developer and project data models.
+- Introduce a management API.
+- Store project configurations and related metadata.
+- Keep the existing rate-limiting core independent of the management database.
+
+### Key Learning Objectives
+- Relational database design
+- SQLAlchemy ORM
+- Database migrations
+- Data modeling
+- Control plane and data plane separation
+- Backend architecture
+
+### Expected Outcome
+The project will gain a persistent management layer for developers, projects, and configuration data while keeping Redis responsible for runtime rate-limit state.
+
+---
+
+## ⬜ v1.5.0 — Dynamic Rate Policies
+
+**Status: Planned**
+
+### Objectives
+- Support configurable rate limits for individual projects.
+- Move beyond a single globally configured rate-limit policy.
+- Allow policy changes without requiring application restarts.
+- Maintain consistency between management configuration and runtime enforcement.
+
+### Planned Features
+- Introduce per-project rate-limit policies.
+- Support configurable capacity and refill rates.
+- Store policy definitions in PostgreSQL.
+- Cache active policies using Redis.
+- Introduce policy versioning.
+- Support controlled policy updates and cache invalidation.
+- Apply updated policies to incoming requests.
+
+### Key Learning Objectives
+- Dynamic configuration
+- Cache invalidation
+- Configuration versioning
+- Database and cache consistency
+- Multi-tenant system design
+
+### Expected Outcome
+Developers will be able to configure different rate limits for different projects. The runtime rate limiter will consume these policies without coupling the core algorithm to the management interface.
+
+---
+
+## ⬜ v1.6.0 — Observability & Analytics
+
+**Status: Planned**
+
+### Objectives
+- Make rate-limiter behavior measurable.
+- Introduce operational metrics.
+- Provide visibility into usage and rejected requests.
+- Establish the foundation for analytics and monitoring.
+
+### Planned Features
+- Track allowed and rejected requests.
+- Introduce request and rate-limit usage metrics.
+- Expose Prometheus-compatible metrics.
+- Add operational metrics for application and Redis behavior.
+- Introduce analytics API endpoints.
+- Measure request volume and rate-limit utilization.
+- Document monitoring and observability architecture.
+
+### Key Learning Objectives
+- Observability
+- Metrics collection
+- Prometheus
+- Monitoring
+- Operational analytics
+- Performance analysis
+
+### Expected Outcome
+The project will provide measurable insights into rate-limit usage, application behavior, and operational health. These capabilities will later support the management dashboard.
+
+---
+
+## ⬜ v2.0.0 — Full-Stack Rate Limiter Platform
+
+**Status: Planned**
+
+### Objectives
+- Evolve the rate limiter into a complete developer-facing platform.
+- Introduce a web-based management dashboard.
+- Integrate authentication, project management, configuration, and analytics.
+- Bring the previously developed backend components together into a cohesive product.
+
+### Planned Features
+- Build a frontend dashboard using React and TypeScript.
+- Introduce developer registration and authentication.
+- Support project creation and management.
+- Introduce API key generation and management.
+- Provide a dashboard for configuring rate-limit policies.
+- Display usage statistics and analytics.
+- Integrate the management API with the existing rate-limiting infrastructure.
+- Provide developer-facing documentation.
+- Prepare the platform for a complete containerized deployment.
+
+### Key Learning Objectives
+- Full-stack application architecture
+- React and TypeScript
+- Authentication and authorization
+- API key management
+- Frontend-backend integration
+- Developer platform design
+- Production-oriented deployment
+
+### Expected Outcome
+The project will evolve from a reusable rate-limiting component into a full-stack rate-limiting platform. Developers will be able to manage projects, configure rate-limit policies, manage API keys, and monitor usage through a web interface.
+
+---
+
 # Learning Journey
 
 This project is intentionally built through versioned milestones.
 Each release introduces one major software engineering concept instead of implementing everything at once. The objective is not only to build a rate limiter but also to understand the engineering decisions behind it.
-The roadmap may evolve as the project grows, but every release focuses on one major engineering milestone. This incremental approach encourages learning the reasoning behind each feature instead of simply adding functionality.
-The long-term objective is not just to build a rate limiter, but to understand how production software evolves through architecture, testing, packaging, APIs, infrastructure, and deployment.
+The development journey progresses through several stages:
+- **Core Engineering (v0.1.0–v1.0.0):** Algorithms, concurrency, testing, packaging, APIs, Redis, Docker, CI, and reliability.
+- **API & Reliability (v1.1.0–v1.2.0):** Structured API contracts, rate-limit headers, retry behavior, and fault tolerance.
+- **Distributed Systems (v1.3.0):** Multiple application instances, load balancing, shared state, and performance testing.
+- **Management Architecture (v1.4.0–v1.5.0):** Persistent data, developer projects, and dynamic rate-limit policies.
+- **Observability (v1.6.0):** Metrics, monitoring, and usage analytics.
+- **Full-Stack Platform (v2.0.0):** A developer-facing platform with authentication, project management, API keys, configuration, and analytics.
+The roadmap may evolve as the project grows. Planned milestones represent the current architectural direction, not a commitment to implement every proposed feature exactly as written.
+Every release should prioritize understanding, maintainability, automated verification, and sound engineering decisions over simply adding more features.
+The long-term objective is to evolve a working rate-limiting component into a production-oriented distributed system and eventually a complete developer platform.
 
 ---

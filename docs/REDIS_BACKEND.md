@@ -4,7 +4,7 @@
 
 Version `v0.7.0` introduces Redis as an alternative storage backend for the rate limiter.
 
-Current Documentation Version: **v1.0.0**
+Current Documentation Version: **v1.1.0**
 
 The earlier versions of the project stored user buckets inside a Python dictionary:
 
@@ -208,6 +208,26 @@ RateLimiterBackend
 ```
 
 This allows the same `RateLimiter` class to work with different storage systems.
+
+### Structured Result Contract (v1.1.0)
+
+In **v1.1.0**, the backend return contract was extended from a Boolean value to a structured `RateLimitResult`.
+
+Both `InMemoryBackend` and `RedisBackend` now return the same result structure, defined in `ratelimiter/result.py`.
+
+The result contains three attributes:
+
+| Attribute | Description |
+|---|---|
+| `allowed` | Whether the request is allowed. |
+| `remaining` | Number of tokens remaining after processing the request. |
+| `retry_after` | Estimated time in seconds until a rejected request is expected to become eligible again. |
+
+The `retry_after` value is `None` when the request is allowed.
+
+This gives the caller access to the outcome and relevant rate-limit information without requiring it to know which backend processed the request.
+
+The Redis backend continues to perform its bucket operations atomically through the Lua script. The structured result extends the Python-facing backend contract without changing the underlying Token Bucket algorithm.
 
 ---
 
@@ -595,6 +615,7 @@ The Redis backend currently provides:
 * Automatic expiration of inactive Redis buckets
 * Shared external bucket state
 * Backend abstraction through `RateLimiterBackend`
+* Structured `RateLimitResult` returned by the backend
 * Injected Redis client
 * Automated Redis integration tests
 
@@ -779,6 +800,27 @@ This CI workflow validates the project independently of its runtime architecture
 
 The `v1.0.0` release improves the reliability of the existing Redis implementation through dynamically calculated bucket expiration, API-level handling of Redis connection failures, and improved automated verification.
 
+The `v1.1.0` milestone extends the backend result contract:
+
+```text
+v1.1
+
+RateLimiter
+     |
+     v
+Configured Backend
+     |
+     v
+RateLimitResult
+     |
+     ├── allowed
+     ├── remaining
+     └── retry_after
+```
+
+Both available backends return the same structured result, allowing the FastAPI integration to construct more informative HTTP responses without moving rate-limit calculations into the API layer.
+The v1.1.0 change affects the Python-facing result contract rather than the Redis storage model or the Token Bucket algorithm.
+
 ---
 
 # 13. Future Evolution
@@ -790,7 +832,7 @@ Potential future work includes:
 * Advanced failure recovery mechanisms
 * Redis authentication and TLS configuration
 * Redis persistence configuration
-* Automatic switching between Redis and in-memory backends
+* Configurable Redis failure policies
 * Multi-instance application deployment
 * Automated deployment and image publishing
 * Production deployment

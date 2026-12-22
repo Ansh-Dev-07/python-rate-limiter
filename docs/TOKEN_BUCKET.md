@@ -2,7 +2,7 @@
 
 This document explains the **Token Bucket algorithm**, which forms the core of the Python Rate Limiter project.
 Rather than focusing on the project architecture or implementation details, this document explains the algorithm itself—why it exists, how it works, and why it is widely used in networking and backend systems.
-Current Algorithm Version: **v1.0.0**
+Current Algorithm Version: **v1.1.0**
 
 ---
 
@@ -40,7 +40,7 @@ It improves both system reliability and user experience while protecting backend
 
 The **Token Bucket** algorithm is one of the most widely used rate-limiting algorithms in networking and backend systems.
 The basic idea is simple:
-> A bucket holds a limited number of **tokens**. Every incoming request must consume one token. If no tokens are available, the request is rejected until new tokens are added.
+> A bucket holds a limited number of **tokens**. Every incoming request requires one token. If at least one token is available, the request is allowed and one token is consumed. Otherwise, the request is rejected until sufficient tokens are replenished.
 Unlike algorithms that enforce a fixed number of requests within strict time windows, the Token Bucket algorithm allows short bursts of traffic while still enforcing an average request rate over time.
 This balance between flexibility and protection makes it a popular choice for APIs, gateways, cloud services, and networking equipment.
 
@@ -455,7 +455,8 @@ Each of these operations takes constant time.
 ```text
 Time Complexity = O(1)
 ```
-This applies to the processing of an individual bucket request. The calculation does not iterate through previous requests or generated tokens.
+This describes the algorithmic work required to process an individual bucket request. The calculation does not iterate through previous requests or generated tokens.
+For the in-memory implementation, locating the bucket additionally uses an average O(1) dictionary lookup. For the Redis implementation, the rate-limit operation is executed atomically through a Lua script, but the overall request also includes communication with the Redis server.
 The execution time does not depend on:
 - Number of previous requests
 - Number of elapsed seconds
@@ -648,3 +649,5 @@ With FastAPI providing an HTTP integration in **v0.6.0**, backend abstraction an
 This demonstrates an important software engineering principle:
 > **A well-designed core algorithm should remain stable while the surrounding architecture continues to evolve.**
 The Token Bucket algorithm therefore serves not only as the foundation of this project, but also as an excellent example of how a simple algorithm can evolve into a production-focused backend component through thoughtful engineering and incremental design.
+
+---

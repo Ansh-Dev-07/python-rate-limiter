@@ -3,13 +3,15 @@
 This document explains the architecture of the **Python Rate Limiter** project.
 Unlike the README, which provides a high-level overview, this document focuses on the internal software architecture, package organization, component responsibilities, and request flow.
 The architecture evolves with each project release and is intentionally designed to demonstrate software engineering principles such as modularity, separation of concerns, maintainability, and scalability.
-Current Architecture Version: **v1.0.0**
+Current Architecture Version: **v1.1.0**
 
 ---
 
 # High-Level Architecture
 
-At **v1.0.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment. The release also includes improvements to time measurement, Redis bucket expiration, API validation, and error handling.
+At **v1.1.0**, the project consists of a reusable Python package, a FastAPI-based HTTP integration layer, a pluggable backend architecture supporting both in-memory and Redis-backed rate limiting, and a Docker-based deployment environment.
+
+The architecture separates HTTP handling, rate-limiting decisions, and backend-specific state management. The v1.1.0 milestone additionally introduces structured rate-limit results, standardized response headers, retry timing information, and explicit API response models.
 The `RateLimiter` acts as the main public interface and delegates rate-limiting operations to a backend implementing the `RateLimiterBackend` interface.
 
 ```text
@@ -77,6 +79,7 @@ python-rate-limiter/
 │
 ├── ratelimiter/
 │   ├── __init__.py
+│   ├── result.py
 │   ├── rate_limiter.py
 │   ├── token_bucket.py
 │   └── backends/
@@ -133,6 +136,7 @@ This package contains the production implementation of the project.
 | `__init__.py` | Exposes the public API of the package. |
 | `rate_limiter.py` | Provides the main `RateLimiter` interface and delegates requests to the configured backend. |
 | `token_bucket.py` | Implements token state, token consumption, and refill logic used by the in-memory backend. |
+| `result.py`	| Defines the structured RateLimitResult returned by rate-limiting operations. |
 
 ---
 
@@ -328,13 +332,21 @@ HTTP Client
 ### Responsibility
 
 The `RateLimiter` acts as the main public interface of the core package.
-Since **v0.7.0**, it delegates rate-limiting requests to a configured `RateLimiterBackend`.
+
+Since **v0.7.0**, it delegates request processing to a configured `RateLimiterBackend` implementation.
+
 It is responsible for:
 - Providing the public rate-limiting interface.
 - Creating the default `InMemoryBackend` when no backend is supplied.
 - Storing the configured backend.
 - Delegating `allow_request()` calls to that backend.
+- Returning the structured result produced by the backend.
+
+Since **v1.1.0**, `allow_request()` returns a `RateLimitResult` instead of a Boolean.
+
 The `RateLimiter` does not directly manage user buckets or implement the Token Bucket algorithm.
+
+The method name remains `allow_request()`, but its return contract changed in v1.1.0. Existing callers that expected a Boolean must now inspect the `allowed` attribute of the returned result.
 
 ### Why This Separation?
 
@@ -362,10 +374,8 @@ This allows backend-specific storage and concurrency mechanisms to remain outsid
 The interface currently exposes:
 
 ```python
-allow_request(user)
+allow_request(user) -> RateLimitResult
 ```
-
-Both available backends implement this contract:
 
 ```text
              RateLimiterBackend
@@ -375,13 +385,60 @@ Both available backends implement this contract:
  InMemoryBackend        RedisBackend
 ```
 
-This abstraction allows RateLimiter to delegate requests without knowing how bucket state is stored or processed.
+Both available backends implement this contract:
+
+- `InMemoryBackend`
+- `RedisBackend`
+
+Since v1.1.0, the interface returns a `RateLimitResult` containing:
+- `allowed`: Whether the request is permitted.
+- `remaining`: The remaining token count.
+- `retry_after`: The estimated time in seconds before a rejected request can be retried, or `None` when no retry delay applies.
+
+The backend abstraction allows `RateLimiter` to delegate requests without knowing how bucket state is stored or processed.
 
 ### Why Use an Interface?
 
 The backend abstraction separates the rate-limiter's public interface from its storage mechanism.
 
 A backend can therefore change its internal implementation while RateLimiter continues to expose the same allow_request() method.
+
+---
+
+## `RateLimitResult`
+
+### Responsibility
+
+Introduced in **v1.1.0**, `RateLimitResult` represents the outcome of a rate-limit operation.
+
+It is defined in `ratelimiter/result.py` and is shared by the backend implementations and the `RateLimiter` interface.
+
+Its structure is:
+
+```python
+@dataclass
+class RateLimitResult:
+    allowed: bool
+    remaining: float
+    retry_after: float | None
+```
+
+The attributes represent:
+
+| Attribute | Meaning |
+| allowed	| Whether the request was permitted. |
+| remaining	| The number of tokens remaining after processing the request. |
+| retry_after	| Estimated seconds until a rejected request can be retried. None when no retry delay applies. |
+
+Both `InMemoryBackend` and `RedisBackend` return this same result structure.
+The caller can therefore inspect the outcome without knowing which backend
+performed the rate-limit operation.
+
+### Why Use a Structured Result?
+
+Previously, the rate limiter returned only a Boolean indicating whether a request was allowed.
+That was sufficient for a simple allow-or-reject decision, but it did not expose additional information required by the HTTP API.
+The structured result allows the API to provide remaining quota information and retry timing without duplicating rate-limit calculations.
 
 ---
 
@@ -513,7 +570,7 @@ This separation reduces coupling and allows additional storage backends to be in
 
 # Request Lifecycle
 
-At **v0.9.0**, requests can reach the rate-limiting core through two entry points:
+The project supports two entry points for accessing the rate-limiting core:
 1. Direct Python library usage.
 2. The FastAPI HTTP integration.
 
@@ -558,7 +615,7 @@ Processing
      │
      └───────────┬───────────┘
                  ▼
-           True / False
+           RateLimitResult
                  │
                  ▼
               FastAPI
@@ -568,6 +625,7 @@ Processing
        HTTP 200      HTTP 429
 ```
 
+The diagram shows the two normal rate-limit outcomes. HTTP 422 is returned when request validation fails before rate-limit processing, while HTTP 503 is returned when Redis connection or timeout errors prevent processing.
 The FastAPI layer handles the HTTP-specific part of the request and delegates the actual rate-limiting decision to the core package.
 
 ---
@@ -642,20 +700,65 @@ Both implementations use lazy refill: tokens are replenished when the bucket is 
 ### Step 7 — Allow or Reject
 
 The configured backend determines whether the request can be allowed.
-If sufficient tokens are available, one token is consumed and the request is allowed.
-Otherwise, the request is rejected.
-The backend returns the resulting boolean decision to `RateLimiter`.
+If sufficient tokens are available, one token is consumed and the request is allowed. Otherwise, the request is rejected.
+The backend returns a `RateLimitResult` containing the decision, remaining tokens, and retry timing information to `RateLimiter`.
 
 ---
 
 ### Step 8 — Convert Result to HTTP Response
 
-The FastAPI layer converts the rate-limiter decision into an HTTP response.
-- HTTP 200: The request is allowed.
-- HTTP 429: The request is rejected because the rate limit has been exhausted.
-- HTTP 422: The request body or user identifier is invalid.
-- HTTP 503: Redis connection or timeout errors prevent the rate limiter from processing the request.
-The API layer therefore translates the core package's result and infrastructure errors into appropriate HTTP responses without changing the underlying rate-limiting behavior.
+The FastAPI layer receives the `RateLimitResult` and converts it into an HTTP response.
+The API uses the structured result to determine the response status, body, and rate-limit headers.
+- **HTTP 200:** The request is allowed.
+- **HTTP 429:** The request is rejected because the rate limit has been exhausted.
+- **HTTP 422:** The request body or user identifier is invalid.
+- **HTTP 503:** Redis connection or timeout errors prevent rate-limit processing.
+For successful and rejected requests, the API returns:
+- `RateLimit-Policy`: Describes the configured rate-limit policy.
+- `RateLimit`: Provides the available quota information.
+Rejected requests additionally include:
+- `Retry-After`: Indicates the number of seconds the client should wait before retrying.
+The retry delay is rounded up to the next whole second to avoid recommending a retry earlier than the calculated delay.
+The response body also includes structured information about the request outcome.
+The API layer therefore translates the core package's result and infrastructure errors into appropriate HTTP responses without implementing rate-limiting calculations itself.
+
+---
+
+### API Response Contract (v1.1.0)
+
+The API uses explicit Pydantic response models to document the response structure.
+
+**HTTP 200 — Request Allowed**
+
+```json
+{
+  "user": "Alice",
+  "allowed": true,
+  "remaining": 4.0
+}
+```
+
+**HTTP 429 — Rate Limit Exceeded**
+```json
+{
+  "user": "Alice",
+  "allowed": false,
+  "remaining": 0.0,
+  "retry_after": 1
+}
+```
+
+**HTTP 503 — Service Unavailable**
+
+Redis connection failures and timeouts are translated into a service-unavailable response.
+
+**HTTP 422 — Validation Error**
+
+Invalid request bodies or user identifiers are rejected by FastAPI validation before rate-limit processing.
+
+The successful and rejected response models explicitly define the allowed field using literal Boolean values, making the API contract clearer in the generated OpenAPI documentation.
+
+These examples use the current capacity of five only as illustrative values.
 
 ---
 
@@ -723,7 +826,7 @@ TokenBucket
 Refill / Check / Consume
        │
        ▼
-True / False
+RateLimitResult
 ```
 `Redis Backend`
 When using RedisBackend, the request is processed by the Redis Lua script instead of a Python TokenBucket:
@@ -744,7 +847,7 @@ Redis Lua Script
 Refill / Check / Consume / Update
        │
        ▼
-True / False
+RateLimitResult
 ```
 
 The public call remains the same:
@@ -752,7 +855,7 @@ The public call remains the same:
 limiter.allow_request("Alice")
 ```
 
-Only the backend responsible for processing the request changes.
+Only the backend responsible for processing the request changes. Both backends return the same `RateLimitResult` structure through the public `RateLimiter` interface.
 
 ---
 
@@ -781,6 +884,7 @@ TokenBucket       Lua Script
 
 The shared part of the architecture is the `RateLimiter` → `RateLimiterBackend` boundary.
 The API layer does not contain a separate rate-limiting implementation. Backend-specific processing occurs behind the common backend interface.
+Since `v1.1.0`, the backend returns a `RateLimitResult` rather than a Boolean. The result contains the allow-or-reject decision, remaining tokens, and retry timing information. This structured result is shared by both backend implementations.
 
 ---
 
@@ -1121,6 +1225,41 @@ Version **v1.0.0** focuses on making the existing implementation more reliable a
 
 ---
 
+## 🟡 v1.1.0 — API Improvements
+
+**Status: Implementation complete — release pending**
+
+Version **v1.1.0** improves the API contract and the information exposed by rate-limit operations.
+
+The architectural changes include:
+
+- Introduction of the `RateLimitResult` dataclass.
+- Updated backend interface to return structured results.
+- Updated `RateLimiter` to expose the structured backend result.
+- Rate-limit response headers exposing policy and available quota information.
+- Accurate retry timing through the `Retry-After` header.
+- Explicit Pydantic response models for successful, rejected, and service-unavailable responses.
+- Improved OpenAPI documentation.
+
+The request flow now returns structured information from the backend:
+
+```text
+RateLimiter
+     │
+     ▼
+RateLimiterBackend
+     │
+     ▼
+RateLimitResult
+     │
+     ▼
+FastAPI Response
+```
+
+This allows the HTTP layer to expose rate-limit information without duplicating the core rate-limiting calculations.
+
+---
+
 # Architecture Principles
 
 Throughout every release, the architecture follows several guiding principles:
@@ -1220,8 +1359,9 @@ v0.5.0 → Python Packaging
 v0.6.0 → FastAPI Integration
 v0.7.0 → Backend Abstraction + Redis Backend
 v0.8.0 → Docker
-v0.9.0 → Continuous Integration (GitHub Actions)
+v0.9.0 → Continuous Integration
 v1.0.0 → Stability and Reliability Improvements
+v1.1.0 → Structured API Results and API Improvements
 ```
 
 Rather than implementing every feature from the beginning, the project evolves through small, well-defined engineering milestones.

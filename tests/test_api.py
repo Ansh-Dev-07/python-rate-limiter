@@ -3,7 +3,7 @@ import unittest
 import redis
 from fastapi.testclient import TestClient
 
-from api.main import app, get_limiter
+from api.main import RATE_LIMIT_CAPACITY, app, get_limiter
 from ratelimiter import RateLimiter
 
 
@@ -20,7 +20,7 @@ class TimeoutLimiter:
 class TestAPI(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.test_limiter = RateLimiter(capacity=5, refill_rate=1)
+        self.test_limiter = RateLimiter(capacity=RATE_LIMIT_CAPACITY, refill_rate=1)
         app.dependency_overrides[get_limiter] = lambda: self.test_limiter
 
     def tearDown(self):
@@ -34,13 +34,32 @@ class TestAPI(unittest.TestCase):
     def test_allow_request(self):
         response = self.client.post("/allow", json={"user": "Ansh"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"user": "Ansh", "allowed": True})
+        self.assertEqual(
+            response.json(), {"user": "Ansh", "allowed": True, "remaining": 4.0}
+        )
+        self.assertEqual(response.headers["RateLimit-Policy"], "default;q=5")
+        self.assertEqual(response.headers["RateLimit"], "default;a=4")
 
     def test_existing_user_allow_request(self):
-        self.test_limiter = RateLimiter(capacity=1, refill_rate=0.1)
+        self.test_limiter = RateLimiter(capacity=RATE_LIMIT_CAPACITY, refill_rate=0.1)
+        for _ in range(RATE_LIMIT_CAPACITY):
+            self.client.post("/allow", json={"user": "Ansh"})
         self.client.post("/allow", json={"user": "Ansh"})
         response = self.client.post("/allow", json={"user": "Ansh"})
         self.assertEqual(response.status_code, 429)
+        body = response.json()
+        self.assertFalse(body["allowed"])
+        self.assertLess(body["remaining"], 1)
+        self.assertGreater(body["retry_after"], 0)
+        self.assertEqual(
+            response.headers["RateLimit-Policy"],
+            f"default;q={RATE_LIMIT_CAPACITY}",
+        )
+        self.assertEqual(response.headers["RateLimit"], "default;a=0")
+        self.assertEqual(
+            response.headers["Retry-After"],
+            str(body["retry_after"]),
+        )
 
     def test_missing_user(self):
         response = self.client.post("/allow", json={})

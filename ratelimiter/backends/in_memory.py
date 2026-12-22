@@ -1,5 +1,6 @@
 from threading import Lock
 
+from ..result import RateLimitResult
 from ..token_bucket import TokenBucket
 from .base import RateLimiterBackend
 
@@ -15,7 +16,7 @@ class InMemoryBackend(RateLimiterBackend):
         self.buckets = {}
         self.lock = Lock()
 
-    def allow_request(self, user):
+    def allow_request(self, user) -> RateLimitResult:
         bucket = self._get_or_create_bucket(user)
         return bucket.allow_request()
 

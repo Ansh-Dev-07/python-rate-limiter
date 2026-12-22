@@ -13,7 +13,7 @@ class TestRateLimiter(unittest.TestCase):
     def test_existing_user_reuses_bucket(self):
         for _ in range(5):
             self.limiter.allow_request("Ansh")
-        self.assertFalse(self.limiter.allow_request("Ansh"))
+        self.assertFalse(self.limiter.allow_request("Ansh").allowed)
 
     def test_different_users_have_independent_buckets(self):
         for _ in range(5):

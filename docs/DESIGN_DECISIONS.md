@@ -10,7 +10,7 @@ Every software project involves trade-offs. There are usually multiple valid sol
 
 The decisions documented here were made after considering simplicity, maintainability, scalability, learning objectives, and future extensibility.
 
-Current Version: **v1.0.0**
+Current Version: **v1.1.0**
 
 ---
 
@@ -28,10 +28,11 @@ This incremental approach provides several benefits:
 - Better understanding of each concept
 - Cleaner Git history
 - Well-defined release milestones
-- Stable public API
+- Consistent public interfaces where practical
+- Controlled and documented API evolution
 - Improved maintainability
 
-The project is intentionally designed to evolve through multiple versions while keeping the core Token Bucket algorithm stable.
+The project is intentionally designed to evolve through multiple versions while keeping the core Token Bucket algorithm stable and managing changes to public interfaces deliberately.
 
 Every design decision documented below supports that long-term goal.
 
@@ -568,12 +569,13 @@ Separate the implementation into multiple modules inside a package.
 
 ## Decision
 
-Beginning with **v0.5.0**, the project was reorganized into a reusable Python package named `RateLimiter`.
+Beginning with **v0.5.0**, the project was reorganized into a reusable Python package named `ratelimiter`.
 
 The implementation was split into focused modules:
 
 - `rate_limiter.py`
 - `token_bucket.py`
+- `result.py`
 - `backends/base.py`
 - `backends/in_memory.py`
 - `backends/redis_backend.py`
@@ -615,7 +617,8 @@ Additional modules may be introduced for:
 - Configuration management.
 - Infrastructure integrations.
 - Other supporting functionality.
-The package layout introduced in **v0.5.0** and extended with the backend architecture in **v0.7.0** is expected to remain the foundation of the project through **v1.0.0**.
+The package layout introduced in **v0.5.0** and extended with the backend architecture in **v0.7.0** remains the foundation of the project.
+The structured result module introduced in **v1.1.0** extends this layout without coupling the core package to the FastAPI integration.
 
 ---
 
@@ -710,10 +713,10 @@ Future releases may expand the testing strategy with:
 - Load testing.
 - Additional integration testing.
 - Failure and recovery testing.
-The v1.0.0 test suite contains 33 automated tests covering:
+The v1.1.0 implementation has a regression suite containing 33 automated tests covering:
 - `TokenBucket` unit tests, including deterministic clock behavior and concurrency.
 - `RateLimiter` tests.
-- FastAPI tests, including request validation and Redis failure responses.
+- FastAPI tests, including request validation, structured responses, rate-limit headers, and Redis failure responses.
 - Redis backend integration tests, including dynamic TTL calculation and bucket expiration.
 Automated testing will remain a fundamental part of the project's development workflow.
 
@@ -862,6 +865,7 @@ Two implementations currently exist:
 - `InMemoryBackend`
 - `RedisBackend`
 The `RateLimiter` delegates `allow_request()` calls to the configured backend.
+The original backend abstraction preserved the existing public method interface when Redis was introduced. In **v1.1.0**, the return contract was deliberately extended from a Boolean to a structured `RateLimitResult`. Both backend implementations were updated to follow the same contract.
 
 ---
 
@@ -871,7 +875,7 @@ The backend abstraction separates the public rate-limiting interface from backen
 This allows:
 - The same `RateLimiter` interface to work with different storage mechanisms.
 - The in-memory implementation to remain simple.
-- Redis to be introduced without changing the public API.
+- Redis was introduced in **v0.7.0** without changing the public API at that time.
 - Backend-specific concurrency mechanisms to remain isolated.
 - Future storage backends to be added independently.
 The abstraction also keeps the FastAPI integration independent from storage-specific implementation details.
@@ -1142,7 +1146,7 @@ The workflow contains three jobs:
 1. **Test:** Runs the automated test suite across Python 3.10, 3.11, 3.12, and 3.13, using a Redis 7 service.
 2. **Lint:** Runs Ruff linting and formatting checks.
 3. **Docker Build:** Builds the Docker image tagged `python-rate-limiter:ci`. This job depends on both the test and lint jobs and runs only after both succeed.
-The existing CI workflow is retained in **v1.0.0** to continuously verify the project's tests, code quality, and Docker buildability.
+The existing CI workflow is retained through **v1.1.0** to continuously verify the project's tests, code quality, and Docker buildability.
 
 ---
 
@@ -1170,7 +1174,7 @@ These trade-offs are acceptable because automated validation improves consistenc
 
 ## Current Scope
 
-Introduced in **v0.9.0** and retained in **v1.0.0**, the workflow provides **Continuous Integration only**.
+Introduced in **v0.9.0** and retained through **v1.1.0**, the workflow provides **Continuous Integration only**.
 It does not currently include:
 - Automated application deployment.
 - Docker image publishing to a container registry.
@@ -1191,6 +1195,151 @@ These capabilities will build upon the existing GitHub Actions workflow rather t
 
 ---
 
+# Decision 12 — Structured Rate-Limit Results and API Response Contract
+
+## Problem
+
+Initially, the `RateLimiter` returned a Boolean value from `allow_request()`.
+
+This was sufficient to determine whether a request should be allowed or rejected. However, as the project evolved into an HTTP-based service, the API required additional information about each rate-limit decision.
+
+A Boolean could not communicate:
+- The number of tokens remaining.
+- The estimated time before a rejected request could be retried.
+- Additional information required to construct informative HTTP responses.
+
+The project needed a way to expose this information without duplicating rate-limit calculations inside the API layer.
+
+---
+
+## Alternatives Considered
+
+### Continue Returning a Boolean
+
+Keep the existing `True` or `False` return value and calculate additional information separately in the API.
+
+**Advantages**
+
+- Simple return type.
+- Minimal changes to the existing implementation.
+- Easy to understand.
+
+**Disadvantages**
+
+- Does not expose remaining token information.
+- Does not provide retry timing.
+- Would require additional calculations or backend access.
+- Could duplicate rate-limit logic across different integration layers.
+
+### Return a Structured Result
+
+Introduce a dedicated result object containing the outcome and additional rate-limit information.
+
+**Advantages**
+
+- Exposes all relevant information through one return value.
+- Keeps rate-limit calculations inside the backend implementations.
+- Provides a consistent contract across different backends.
+- Makes API response construction simpler.
+- Allows future result attributes to be introduced without replacing the return mechanism.
+
+**Disadvantages**
+
+- Introduces an additional class.
+- Changes the return contract of the public `allow_request()` method.
+- Existing callers expecting a Boolean must be updated.
+
+---
+
+## Decision
+
+Beginning with **v1.1.0**, the project uses a structured `RateLimitResult` dataclass.
+
+It is defined in:
+
+```text
+ratelimiter/result.py
+```
+
+The result contains:
+
+- `allowed`: Whether the request was permitted.
+- `remaining`: The number of tokens remaining after processing the request.
+- `retry_after`: The estimated number of seconds until a rejected request can be retried, or `None` when no retry delay applies.
+
+Both `InMemoryBackend` and `RedisBackend` return the same result structure.
+
+The `RateLimiter` delegates the backend result to its caller without duplicating the underlying calculations.
+
+---
+
+## Why This Decision?
+
+The structured result separates the rate-limit decision from the information needed by the integration layer.
+
+The backend remains responsible for:
+- Calculating token refill.
+- Determining whether a request is allowed.
+- Calculating remaining tokens.
+- Providing retry timing information.
+
+The API layer uses the returned result to construct the appropriate HTTP response.
+
+This keeps the core package independent from FastAPI while allowing the HTTP integration to expose more useful information.
+
+---
+
+## API Response Contract
+
+The FastAPI integration uses explicit Pydantic response models for successful, rejected, and service-unavailable responses.
+
+The API exposes:
+
+- **HTTP 200:** Request allowed.
+- **HTTP 429:** Rate limit exceeded.
+- **HTTP 422:** Request validation failed.
+- **HTTP 503:** Redis connection or timeout errors prevent processing.
+
+Rate-limit response headers provide policy and available quota information. Rejected requests additionally include `Retry-After`.
+
+The retry delay is rounded up to the next whole second so that the API does not recommend retrying earlier than the calculated delay.
+
+---
+
+## Trade-offs
+
+Changing the return type from a Boolean to `RateLimitResult` is a public API compatibility change.
+
+Existing code such as:
+
+```python
+if limiter.allow_request("Alice"):
+    ...
+```
+
+must now inspect the `allowed` attribute:
+
+```python
+result = limiter.allow_request("Alice")
+
+if result.allowed:
+    ...
+```
+
+Although this requires existing callers to update their code, the structured result provides a cleaner and more extensible interface for the project's API integration and future capabilities.
+
+---
+
+## Future Evolution
+
+The structured result provides a foundation for exposing additional rate-limit information in future releases.
+
+Any future changes to the result contract should remain consistent across all backend implementations.
+
+The core package should continue to expose rate-limit information independently of HTTP-specific response formatting.
+
+---
+
 # Summary
 
 Every engineering decision made throughout this project was guided by a common objective:
@@ -1202,8 +1351,7 @@ Rather than selecting technologies based solely on popularity, each decision was
 - Scalability
 - Learning objectives
 - Future extensibility
-The project intentionally evolves through incremental milestones.
-Each release introduces one major engineering concept while preserving the existing architecture and public API whenever possible.
+The project intentionally evolves through incremental milestones. Each release introduces major engineering improvements while preserving existing architecture where practical and documenting necessary public API changes explicitly.
 The key design decisions documented in this file include:
 - Choosing the Token Bucket algorithm.
 - Using lazy token refill.
@@ -1220,8 +1368,9 @@ The key design decisions documented in this file include:
 - Using TTL-based cleanup for inactive Redis buckets.
 - Using Docker and Docker Compose for containerized deployment.
 - Introducing automated Continuous Integration using GitHub Actions.
-With **v1.0.0**, the project has evolved from a single-process in-memory implementation into a backend-independent rate-limiting system with both in-memory and Redis-backed implementations, a containerized FastAPI and Redis deployment environment, and automated Continuous Integration through GitHub Actions.
-The **v1.0.0** release also improves reliability through monotonic clock-based token refill, dynamically calculated Redis bucket expiration, expanded API error handling, and Docker Compose Redis health checks.
+With **v1.1.0**, the project has evolved from a single-process in-memory implementation into a backend-abstracted rate-limiting system with both in-memory and Redis-backed implementations, a containerized FastAPI and Redis deployment environment, automated Continuous Integration, and a structured rate-limit result contract.
+The **v1.0.0** release improved reliability through monotonic clock-based token refill, dynamically calculated Redis bucket expiration, expanded API error handling, and Docker Compose Redis health checks.
+The **v1.1.0** milestone extends the API contract through structured rate-limit results, response headers, retry timing, and explicit response models.
 The goal is not only to build a working rate limiter but also to document the engineering reasoning behind the decisions that transformed a simple algorithm into a progressively more maintainable and production-oriented software project.
 
 ---

@@ -35,34 +35,34 @@ class TestRedisBackend(unittest.TestCase):
         first_request = self.limiter.allow_request("Ansh")
         second_request = self.limiter.allow_request("Ansh")
         third_request = self.limiter.allow_request("Ansh")
-        self.assertTrue(first_request)
-        self.assertTrue(second_request)
-        self.assertFalse(third_request)
+        self.assertTrue(first_request.allowed)
+        self.assertTrue(second_request.allowed)
+        self.assertFalse(third_request.allowed)
 
     def test_refill(self):
         first_request = self.limiter.allow_request("Ansh")
         second_request = self.limiter.allow_request("Ansh")
         third_request = self.limiter.allow_request("Ansh")
-        self.assertTrue(first_request)
-        self.assertTrue(second_request)
-        self.assertFalse(third_request)
+        self.assertTrue(first_request.allowed)
+        self.assertTrue(second_request.allowed)
+        self.assertFalse(third_request.allowed)
         time.sleep(1.1)
         fourth_request = self.limiter.allow_request("Ansh")
-        self.assertTrue(fourth_request)
+        self.assertTrue(fourth_request.allowed)
 
     def test_independent_users(self):
         first_request = self.limiter.allow_request("Ansh")
         second_request = self.limiter.allow_request("Ansh")
         third_request = self.limiter.allow_request("Ansh")
-        self.assertTrue(first_request)
-        self.assertTrue(second_request)
-        self.assertFalse(third_request)
+        self.assertTrue(first_request.allowed)
+        self.assertTrue(second_request.allowed)
+        self.assertFalse(third_request.allowed)
         rishi_first_request = self.limiter.allow_request("Rishi")
         rishi_second_request = self.limiter.allow_request("Rishi")
         rishi_third_request = self.limiter.allow_request("Rishi")
-        self.assertTrue(rishi_first_request)
-        self.assertTrue(rishi_second_request)
-        self.assertFalse(rishi_third_request)
+        self.assertTrue(rishi_first_request.allowed)
+        self.assertTrue(rishi_second_request.allowed)
+        self.assertFalse(rishi_third_request.allowed)
 
     def test_invalid_capacity_raises_error(self):
         with self.assertRaises(ValueError):
@@ -90,9 +90,10 @@ class TestRedisBackend(unittest.TestCase):
             thread.start()
         for thread in threads:
             thread.join()
-        allowed_count = results.count(True)
+        allowed_count = sum(result.allowed for result in results)
+        rejected_count = sum(not result.allowed for result in results)
         self.assertEqual(allowed_count, 5)
-        self.assertEqual(results.count(False), 15)
+        self.assertEqual(rejected_count, 15)
 
     def test_bucket_expiration(self):
         expiration_backend = RedisBackend(capacity=2, refill_rate=1, client=self.client)

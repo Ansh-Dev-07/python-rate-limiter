@@ -4,7 +4,7 @@
 
 A production-oriented **Token Bucket Rate Limiter** implemented in Python, built incrementally from a simple in-memory algorithm into a reusable, well-tested package with a FastAPI HTTP interface, Redis backend, Docker-based deployment, and automated CI pipeline using GitHub Actions. This project documents the engineering journey of designing, testing, packaging, and improving a backend component through modern software engineering practices.
 
-**Latest Release:** v1.0.0
+**Latest Release:** v1.1.0
 
 ---
 
@@ -511,7 +511,7 @@ python-rate-limiter/
 ## Current Limitations
 
 The project supports in-memory and Redis-backed rate limiting, FastAPI integration, Docker-based deployment, and automated Continuous Integration.
-The following capabilities are not included in **v1.0.0**:
+The following capabilities are not included in **v1.1.0**:
 * No automatic cleanup of inactive in-memory buckets
 * No automatic Redis reconnection
 * No application-level Redis failure recovery or fallback
@@ -545,6 +545,7 @@ The project continues to evolve through incremental releases.
 | v0.8.0  | Docker                                  | ✅ Completed |
 | v0.9.0  | Continuous Integration (GitHub Actions) | ✅ Completed |
 | v1.0.0  | Stability & Reliability Improvements    | ✅ Completed |
+| v1.1.0  | API Improvements                        | ✅ Completed |
 
 ---
 

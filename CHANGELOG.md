@@ -5,7 +5,7 @@ The project follows [Semantic Versioning](https://semver.org/) to manage release
 
 ---
 
-## [Unreleased]
+## [v1.1.0] - 2026-12-23
 
 ### Added
 
